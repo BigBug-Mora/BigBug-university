@@ -51,3 +51,5 @@ python project/tests/integration/identity_acceptance.py
 ```
 
 Implementation **`a0764479d0d3f40eecffb3125ec62e0ca777a6f8`**. Full runner exited **0** on **2026-11-28 (Asia/Colombo)**: frontend lint/build/typecheck passed; **14 standalone checks passed (24.1 s)**; original SQL fixtures/assertions and Alembic **0001 (head)** passed on PostgreSQL 17; **51 Property tests passed (26.760 s)**; **9 Engagement tests passed (3.053 s)**; **7 Compose browser checks passed (57.4 s)**. Disposable containers/network were removed. CI must pass on the pushed implementation/evidence before 6.3 begins.
+
+CI gate: evidence head **`2e9783fde9226033e49a8e4f4488efdd5c981b91`**, containing implementation **`a0764479d0d3f40eecffb3125ec62e0ca777a6f8`**, [passed GitHub Actions](https://github.com/BigBug-Mora/BigBug-university/actions/runs/46174751152) on 2026-11-28 (Asia/Colombo). The API confirmed `status=completed`, `conclusion=success` before 6.3 began.
