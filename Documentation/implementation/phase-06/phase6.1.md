@@ -51,3 +51,5 @@ python project/tests/integration/identity_acceptance.py
 ```
 
 Implementation: `17cc8fcb580e7f9b49c91dd3dbbbeaaa09ef352c`. Full runner exited **0** on **2026-11-28 (Asia/Colombo)**. Frontend lint, build and typecheck passed; **14 standalone checks passed (24.1 s)**; Alembic **0001 (head)** and the original SQL fixture/assertions passed; **47 Property tests passed (22.108 s)** under PostgreSQL 17 / `estateflow_property`; **9 Engagement tests passed (2.381 s)**; **7 Compose browser tests passed (57.4 s)**. The runner removed its disposable containers/network. Existing Phase 1–5 tests and no-photo/no-store behavior remain green. CI must pass on the pushed implementation/evidence before 6.2 begins.
+
+CI gate: evidence head **`0a6c4cc7a09a115d786a3f186a4c615ce5c3ed6f`**, containing implementation **`17cc8fcb580e7f9b49c91dd3dbbbeaaa09ef352c`**, [passed GitHub Actions](https://github.com/BigBug-Mora/BigBug-university/actions/runs/46173827332) on 2026-11-28 (Asia/Colombo). The API confirmed `status=completed`, `conclusion=success` before 6.2 began.
