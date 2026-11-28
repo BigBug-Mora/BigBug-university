@@ -41,6 +41,9 @@ export type ListingView = Record<string, unknown> & {
 };
 
 export type PreviewState = {
+  photos?: Photo[];
+  gallery_photos?: Photo[];
+  featured_photos?: Photo[];
   listing_id: string;
   revision: Record<string, unknown> & { id: string; property_type: string; revision_no: number };
   facts: PublicFact[];
@@ -60,7 +63,7 @@ export function previewView(state: PreviewState): ListingView | null {
     description: state.showcase.description,
     highlights: state.showcase.highlights,
     facts: state.facts.filter((fact) => fact.approved_for_public),
-    gallery_photos: [],
-    featured_photos: [],
+    gallery_photos: state.gallery_photos ?? [],
+    featured_photos: state.featured_photos ?? [],
   };
 }

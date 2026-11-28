@@ -6,6 +6,35 @@ import type { SearchResults } from "@/components/search/types";
 export type Result<T> =
   { ok: true; data: T } | { ok: false; status: number; message: string };
 
+export type ListingPhoto = {
+  id: string;
+  upload_action_id: string;
+  content_type: string;
+  size_bytes: number;
+  upload_status: "pending" | "verified" | "rejected";
+  url?: string;
+};
+export type PhotoUpload = {
+  photo: ListingPhoto;
+  upload_url: string;
+  required_headers: Record<string, string>;
+  expires_in: number;
+};
+
+export function listingPhotos(listing: string) {
+  return propertyRequest<ListingPhoto[]>(`/${listing}/photos`);
+}
+
+export function initiatePhoto(listing: string, command: {
+  upload_action_id: string; filename: string; content_type: string; size_bytes: number;
+}) {
+  return propertyRequest<PhotoUpload>(`/${listing}/photos/uploads`, "POST", command, true);
+}
+
+export function verifyPhoto(listing: string, photo: string) {
+  return propertyRequest<ListingPhoto>(`/${listing}/photos/${photo}/verify`, "POST", undefined, true);
+}
+
 const errors: Record<number, string> = {
   401: "Your session expired. Sign in again to continue.",
   403: "Access denied.",

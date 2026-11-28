@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { protectedAccount } from "@/server/session";
-import { propertyRequest } from "@/server/property";
+import { propertyRequest, listingPhotos } from "@/server/property";
 import { Editor, type Revision, type Width } from "./editor";
 import { Details, type Detail } from "./details";
 import type { PreviewState } from "@/components/listing-types";
@@ -23,13 +23,15 @@ export default async function ListingPage({
           : "Service temporarily unavailable"}
       </h1>
     );
-  const [draft, details, preview] = await Promise.all([
+  const [draft, details, preview, photos] = await Promise.all([
     propertyRequest<{
       revision: Revision;
       facts: (Width & { fact_key: string })[];
+      photos: { photo_id: string; url?: string }[];
     }>("/" + listingId),
     propertyRequest<Detail[]>("/" + listingId + "/private-details"),
     propertyRequest<PreviewState>("/" + listingId + "/showcase"),
+    listingPhotos(listingId),
   ]);
   return (
     <div className="workspace">
@@ -42,6 +44,8 @@ export default async function ListingPage({
           <Editor
             listing={listingId}
             revision={draft.data.revision}
+            photos={photos.ok ? photos.data : []}
+            attached={draft.data.photos?.map((photo) => photo.photo_id) ?? []}
             width={draft.data.facts.find(
               (f) => f.fact_key === "access_road_width",
             )}

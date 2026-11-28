@@ -4,6 +4,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { saveDraft } from "../actions";
 import { actionId, Feedback, useSubmission } from "../submission";
+import type { ListingPhoto } from "@/server/property";
+import { PhotoManager } from "./photo-manager";
 
 type Scalar = string | boolean | number | null;
 export type Revision = {
@@ -46,10 +48,14 @@ export function Editor({
   listing,
   revision,
   width,
+  photos,
+  attached,
 }: {
   listing: string;
   revision: Revision;
   width?: Width;
+  photos: ListingPhoto[];
+  attached: string[];
 }) {
   const type = revision.property_type;
   const counts = [
@@ -65,6 +71,7 @@ export function Editor({
   const [parent, setParent] = useState(revision.id);
   const [number, setNumber] = useState(revision.revision_no);
   const [basis, setBasis] = useState(String(revision.price_basis ?? ""));
+  const [photoIds, setPhotoIds] = useState(attached);
   const submit = useSubmission();
   const router = useRouter();
   function field(
@@ -118,6 +125,7 @@ export function Editor({
             const fields: Record<string, unknown> = {
               property_type: type,
               standard_fact_evidence: revision.standard_fact_evidence,
+              photo_ids: photoIds,
               access_road_width_approved_for_public: data.has("access_road_width_approved_for_public"),
             };
             const road: Record<string, Scalar> = {};
@@ -201,6 +209,7 @@ export function Editor({
             ])}
           {booleanFields.slice(1).map((k) => field(k, tri))}
         </fieldset>
+        <PhotoManager listing={listing} initial={photos} selected={photoIds} onChange={setPhotoIds} disabled={submit.busy} />
         <button className="button button-primary" disabled={submit.busy}>
           Save draft
         </button>

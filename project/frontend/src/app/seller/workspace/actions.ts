@@ -1,6 +1,6 @@
 "use server";
 
-import { propertyRequest } from "@/server/property";
+import { propertyRequest, listingPhotos, initiatePhoto, verifyPhoto } from "@/server/property";
 import { revalidatePath } from "next/cache";
 
 const id = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
@@ -9,6 +9,23 @@ const invalid = {
   status: 422,
   message: "Invalid listing or detail identifier.",
 };
+
+export async function getListingPhotos(listing: string) {
+  if (!id.test(listing)) return invalid;
+  return listingPhotos(listing);
+}
+
+export async function startPhotoUpload(listing: string, command: {
+  upload_action_id: string; filename: string; content_type: string; size_bytes: number;
+}) {
+  if (!id.test(listing) || !id.test(command.upload_action_id)) return invalid;
+  return initiatePhoto(listing, command);
+}
+
+export async function verifyPhotoUpload(listing: string, photo: string) {
+  if (!id.test(listing) || !id.test(photo)) return invalid;
+  return verifyPhoto(listing, photo);
+}
 
 export async function createDraft(action: string, type: string) {
   const result = await propertyRequest<{ listing_id: string }>("", "POST", {
@@ -71,6 +88,8 @@ export async function saveShowcase(
     headline: string;
     description: string;
     highlights: string[];
+    gallery_photos?: { photo_id: string; caption?: string | null }[];
+    featured_photos?: { photo_id: string; title: string; body: string }[];
   },
 ) {
   if (!id.test(listing) || !id.test(payload.source_revision_id)) return invalid;

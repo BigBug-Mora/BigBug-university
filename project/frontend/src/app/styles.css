@@ -172,3 +172,15 @@ button:disabled { cursor: wait; opacity: .6; }
 .search-metrics dd { font-size: .9rem; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .search-empty { padding: 2rem 1rem; border: 1px solid var(--border); }
 @media (max-width: 40rem) { .search-grid { grid-template-columns: 1fr; } }
+
+.search-card-cover { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; }
+.workspace .photo-manager { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.photo-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: 1rem; min-width: 0; }
+.photo-option, .photo-transfers li, .gallery-edit-row { display: grid; gap: .65rem; min-width: 0; border: 1px solid var(--border); padding: 1rem; border-radius: .35rem; overflow-wrap: anywhere; }
+.photo-option img, .gallery-edit-row img { width: 100%; max-width: 20rem; height: auto; aspect-ratio: 4 / 3; object-fit: cover; }
+.photo-transfers, .photo-order, .gallery-editor { display: grid; gap: .8rem; min-width: 0; }
+.photo-order li, .photo-row-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; }
+.workspace input[type=file] { width: 100%; max-width: 100%; }
+.photo-transfers progress { width: 100%; }
+.showcase-cover { aspect-ratio: 3 / 2; }
+.showcase-story img, .showcase-gallery img { aspect-ratio: 4 / 3; }

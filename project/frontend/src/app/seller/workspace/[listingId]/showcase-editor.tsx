@@ -7,11 +7,17 @@ import { label } from "@/components/listing-format";
 import { saveShowcase } from "../actions";
 import { actionId, Feedback, useSubmission } from "../submission";
 import { PublicationControls } from "./publication-controls";
+import { GalleryEditor, type GalleryEntry, type StoryEntry } from "./gallery-editor";
 
 export function ShowcaseEditor({ state }: { state: PreviewState }) {
   const [headline, setHeadline] = useState(state.showcase?.headline ?? "");
   const [description, setDescription] = useState(state.showcase?.description ?? "");
   const [highlights, setHighlights] = useState(state.showcase?.highlights.join("\n") ?? "");
+  const [gallery, setGallery] = useState<GalleryEntry[]>((state.gallery_photos ?? []).map(({ photo_id, caption }) => ({ photo_id, caption })));
+  const [story, setStory] = useState<StoryEntry[]>((state.featured_photos ?? []).map(({ photo_id, title, body }) => ({ photo_id, title: title ?? "", body: body ?? "" })));
+  const photos = state.photos ?? [];
+  const activeGallery = gallery.filter((item) => photos.some((photo) => photo.photo_id === item.photo_id));
+  const activeStory = story.filter((item) => activeGallery.some((photo) => photo.photo_id === item.photo_id));
   const submit = useSubmission();
   const router = useRouter();
   function starter() {
@@ -31,7 +37,8 @@ export function ShowcaseEditor({ state }: { state: PreviewState }) {
         event.preventDefault();
         void submit.run(async () => {
           const copy = { source_revision_id: state.revision.id, parent_showcase_id: state.showcase?.id ?? null,
-            headline, description, highlights: highlights.split("\n").map((text) => text.trim()).filter(Boolean) };
+            headline, description, highlights: highlights.split("\n").map((text) => text.trim()).filter(Boolean),
+            gallery_photos: activeGallery, featured_photos: activeStory };
           const action = await actionId(state.listing_id + ":showcase", copy);
           const result = await saveShowcase(state.listing_id, { ...copy, action_id: action.id });
           if (!result.ok) return submit.setMessage(result.message);
@@ -43,6 +50,7 @@ export function ShowcaseEditor({ state }: { state: PreviewState }) {
         <label>Headline<input name="headline" required maxLength={240} value={headline} onChange={(e) => setHeadline(e.target.value)} /></label>
         <label>Description<textarea name="description" required maxLength={5000} rows={5} value={description} onChange={(e) => setDescription(e.target.value)} /></label>
         <label>Highlights (one per line)<textarea name="highlights" required rows={4} value={highlights} onChange={(e) => setHighlights(e.target.value)} /></label>
+        <GalleryEditor photos={photos} gallery={activeGallery} story={activeStory} onGallery={setGallery} onStory={setStory} />
         <button className="button" disabled={submit.busy}>Save showcase</button>
         <Feedback message={submit.message} />
       </form>

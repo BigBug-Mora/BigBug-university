@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Image from "next/image";
 import { listingSearchHref } from "@/lib/search-navigation";
 import { label, measurement, money, scalar } from "@/components/listing-format";
 import type { SearchItem } from "./types";
@@ -13,7 +14,8 @@ export function SearchResultCard({ item, query }: { item: SearchItem; query: str
       ["Bedrooms", scalar(item.bedroom_count)], ["Bathrooms", scalar(item.bathroom_count)],
     ])];
   return <article className="search-card" data-testid="search-card" data-listing-id={item.listing_id}>
-    <div className="search-card-header"><span className="showcase-eyebrow">{label(item.property_type)}</span><span>No photos published yet</span></div>
+    {item.cover_photo?.url ? <Image className="search-card-cover" src={item.cover_photo.url} alt={item.cover_photo.caption || item.headline} width={800} height={600} unoptimized /> :
+      <div className="search-card-header"><span className="showcase-eyebrow">{label(item.property_type)}</span><span>No photos published yet</span></div>}
     <div className="search-card-body">
       <p className="search-location">{item.town}, {item.district}</p>
       <h3><Link href={listingSearchHref(item.listing_id, query)} prefetch={false}>{item.headline}</Link></h3>
