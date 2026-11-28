@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 from project.services.property.actor import NO_STORE, Actor, ActorAuthentication
 from project.services.property.engagement import EngagementResolver
 from project.services.property.routes import listing_routes, published_routes
+from project.services.property.database import owned_listing, transaction
 from project.shared.cognito import CognitoVerifier
 from project.shared.service_auth import ServiceAuthenticator
 
@@ -51,6 +52,20 @@ def build_app(authentication: ActorAuthentication | None = None) -> FastAPI:
         response.headers.update(NO_STORE)
         return AccountIdentity(account_id=actor.account_id)
 
+    @app.get("/internal/listings/{listing_id}/revisions/{revision_id}")
+    def agent_revision(listing_id: UUID, revision_id: UUID, request: Request, response: Response):
+        if authentication is None:
+            raise HTTPException(503, "Service unavailable", headers=NO_STORE)
+        actor = authentication.require(request, {"agent"})
+        with transaction() as db:
+            owned_listing(db, listing_id, actor.account_id)
+            row = db.execute("SELECT id FROM property.listing_revisions WHERE listing_id=%s AND id=%s",
+                             (listing_id, revision_id)).fetchone()
+            if not row:
+                raise HTTPException(404, "Revision unavailable", headers=NO_STORE)
+        response.headers.update(NO_STORE)
+        return {"listing_id": listing_id, "listing_revision_id": revision_id}
+
     app.include_router(listing_routes(require_frontend_actor))
     app.include_router(published_routes(require_frontend_actor))
     return app
@@ -67,12 +82,15 @@ def create_app() -> FastAPI:
     if frontend_token == engagement_token or not engagement_token.isascii():
         raise ValueError("Configure distinct ASCII service credentials for Property.")
 
+    callers = {"frontend": frontend_token}
+    if os.getenv("ESTATEFLOW_AGENT_TO_PROPERTY_TOKEN"):
+        callers["agent"] = os.environ["ESTATEFLOW_AGENT_TO_PROPERTY_TOKEN"]
     return build_app(ActorAuthentication(
         CognitoVerifier(
             os.environ["ESTATEFLOW_COGNITO_ISSUER"],
             os.environ["ESTATEFLOW_COGNITO_CLIENT_ID"],
             allow_insecure_http=os.getenv("ESTATEFLOW_TEST_ALLOW_HTTP_ISSUER") == "1",
         ),
-        ServiceAuthenticator({"frontend": frontend_token}),
+        ServiceAuthenticator(callers),
         EngagementResolver(engagement_origin, engagement_token),
     ))

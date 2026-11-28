@@ -82,6 +82,8 @@ WHERE b.listing_id = $1 AND b.fact_key = $2;
 
 ## Background jobs and hosted cutover
 
+- Agent persists bounded, validated executor inputs in `agent.jobs.input_snapshot` (migration `0002`) with the job and first dispatch. Fingerprints cover job kind, listing/revision IDs and canonical input JSON. Keep inputs and credentials out of broker payloads and logs. The existing `available_at` columns are authoritative: on jobs they represent retry readiness, on dispatches the next publish attempt. Status readers may label these `retry_at` and `next_attempt_at`; do not store competing schedule columns.
+
 - Accept the job and its initial dispatch record in one PostgreSQL transaction. Route dispatch and execution by the configured scope of each local stack or the hosted stack. Acknowledge broker publication in the database after confirmation and routing. A repeated publish or delivery must be safe.
 - A worker claims a job with an expiring lease and renews it while working. Another worker can recover the job when the lease expires. Check the current claim when writing progress or completion. Reuse a valid result that was already saved and apply showcase results idempotently by source job ID.
 - Temporary failures get three execution attempts total. Permanent failures stop immediately. After final failure, preserve the last valid draft, show the seller the reason, and offer **Try again**, which starts a new job against the current draft.

@@ -34,6 +34,8 @@ TEST_SETTINGS = {
     "ESTATEFLOW_TEST_ENGAGEMENT_DATABASE_URL": f"{RUNTIME}@127.0.0.1:55432/estateflow_test",
     "ESTATEFLOW_TEST_MIGRATOR_DATABASE_URL": MIGRATOR,
     "ESTATEFLOW_TEST_PROPERTY_DATABASE_URL": "postgresql://estateflow_property:disposable-property@127.0.0.1:55432/estateflow_test",
+    "ESTATEFLOW_AGENT_DATABASE_URL": "postgresql://estateflow_agent:disposable-agent@127.0.0.1:55432/estateflow_test",
+    "ESTATEFLOW_EXECUTION_SCOPE": "ci",
     "ESTATEFLOW_DATABASE_URL": MIGRATOR.replace("postgresql:", "postgresql+psycopg:", 1),
 }
 
@@ -85,12 +87,16 @@ def main():
         psql("postgres", script="provision-property-runtime.sql")
         psql("postgres", "-c", "ALTER ROLE estateflow_property PASSWORD 'disposable-property'")
         psql("estateflow_migrator", script="grant-property-runtime.sql")
+        psql("postgres", script="provision-agent-runtime.sql")
+        psql("postgres", "-c", "ALTER ROLE estateflow_agent PASSWORD 'disposable-agent'")
+        psql("estateflow_migrator", script="grant-agent-runtime.sql")
         psql("estateflow_migrator", "-f", "/fixtures/listings.sql", "-f", "/checks/assert_database.sql")
         run(python, "-m", "alembic", "-c", "project/alembic.ini", "upgrade", "head")
         run(python, "-m", "alembic", "-c", "project/alembic.ini", "current", "--check-heads")
-        for service in ("property", "engagement"):
+        for service in ("property", "engagement", "agent"):
             run(python, "-W", "error::ResourceWarning", "-m", "unittest", "discover",
                 "-s", f"project/services/{service}/tests", "-v")
+        run("docker", "build", "-f", "project/services/agent/Dockerfile", "-t", "estateflow-agent-test", "project", timeout=600)
         run(*COMPOSE, "up", "--build", "-d", "--wait", timeout=600)
         wait_for_frontend()
         run(*npm, "run", "test:e2e", cwd=FRONTEND, timeout=240)

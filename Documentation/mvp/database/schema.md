@@ -837,6 +837,8 @@ CREATE TABLE agent.jobs (
     requested_by_account_id   uuid NOT NULL,
     request_action_id         uuid NOT NULL,
     request_fingerprint       text NOT NULL,
+    input_snapshot            jsonb NOT NULL DEFAULT '{}'
+                              CHECK (jsonb_typeof(input_snapshot) = 'object'),
     execution_scope           text NOT NULL,
     status                    varchar(16) NOT NULL DEFAULT 'queued',
     available_at              timestamptz NOT NULL DEFAULT now(),

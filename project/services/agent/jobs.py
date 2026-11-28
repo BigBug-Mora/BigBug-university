@@ -1,0 +1,41 @@
+"""Atomic job/outbox acceptance and allowlisted recoverable progress."""
+from uuid import uuid4
+from fastapi import HTTPException
+from psycopg.types.json import Jsonb
+from .db import one, rows
+
+
+def status(db, job, actor):
+    result = one(db, """SELECT id,job_kind,listing_id,input_revision_id,execution_scope,status,
+                        available_at,failure_code,created_at,finished_at FROM agent.jobs
+                        WHERE id=%s AND requested_by_account_id=%s""", (job, actor))
+    if result is None:
+        raise HTTPException(404, "Job unavailable")
+    attempts = rows(db, """SELECT id,attempt_no,status,claimed_at,heartbeat_at,lease_expires_at,
+                           finished_at,failure_code FROM agent.job_attempts WHERE job_id=%s ORDER BY attempt_no""", (job,))
+    output = one(db, "SELECT validated_output,saved_property_showcase_id FROM agent.job_results WHERE job_id=%s", (job,))
+    return dict(result) | {"attempt_count": len(attempts), "attempts": [dict(row) for row in attempts],
+                           "validated_output": output["validated_output"] if output else None,
+                           "saved_property_showcase_id": output["saved_property_showcase_id"] if output else None,
+                           "error_code": result["failure_code"],
+                           "error_message": "The job could not complete. Retry or review its inputs." if result["failure_code"] else None}
+
+
+def accept(db, settings, actor, command):
+    inserted = one(db, """INSERT INTO agent.jobs
+        (id,job_kind,listing_id,input_revision_id,requested_by_account_id,request_action_id,
+         request_fingerprint,execution_scope,input_snapshot)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
+        ON CONFLICT (requested_by_account_id,request_action_id) DO NOTHING RETURNING id""",
+        (uuid4(), command.job_kind, command.listing_id, command.listing_revision_id, actor,
+         command.request_action_id, command.fingerprint, settings.execution_scope, Jsonb(command.input_snapshot)))
+    if inserted:
+        job = inserted["id"]
+        db.exec_driver_sql("INSERT INTO agent.dispatches (id,job_id,dispatch_no) VALUES (%s,%s,1)", (uuid4(), job))
+    else:
+        original = one(db, "SELECT id,request_fingerprint FROM agent.jobs WHERE requested_by_account_id=%s AND request_action_id=%s",
+                       (actor, command.request_action_id))
+        if original["request_fingerprint"] != command.fingerprint:
+            raise HTTPException(409, "Action already used with different job parameters")
+        job = original["id"]
+    return status(db, job, actor)

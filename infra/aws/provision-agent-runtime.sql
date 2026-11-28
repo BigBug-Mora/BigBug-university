@@ -1,0 +1,5 @@
+BEGIN;
+CREATE ROLE estateflow_agent LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION;
+SELECT format('GRANT CONNECT ON DATABASE %I TO estateflow_agent', current_database())
+\gexec
+COMMIT;

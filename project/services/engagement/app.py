@@ -58,6 +58,8 @@ def create_app() -> FastAPI:
         "frontend": os.environ["ESTATEFLOW_FRONTEND_TO_ENGAGEMENT_TOKEN"],
         "property": os.environ["ESTATEFLOW_PROPERTY_TO_ENGAGEMENT_TOKEN"],
     }
+    if os.getenv("ESTATEFLOW_AGENT_TO_ENGAGEMENT_TOKEN"):
+        callers["agent"] = os.environ["ESTATEFLOW_AGENT_TO_ENGAGEMENT_TOKEN"]
     return build_app(
         AccountStore(os.environ["ESTATEFLOW_ENGAGEMENT_DATABASE_URL"]),
         CognitoVerifier(

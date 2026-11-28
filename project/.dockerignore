@@ -10,3 +10,6 @@
 !services/engagement/
 !services/engagement/*.py
 !services/engagement/requirements.txt
+!services/agent/
+!services/agent/*.py
+!services/agent/requirements.txt

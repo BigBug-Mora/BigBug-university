@@ -1,0 +1,73 @@
+"""Receiver-scoped, actor-authenticated HTTP calls; no cross-service SQL."""
+from dataclasses import dataclass, field
+from urllib.parse import urlsplit
+from uuid import UUID
+import httpx2 as httpx
+from fastapi import HTTPException
+from project.shared.cognito import InvalidAccessToken, VerificationUnavailable
+from project.shared.service_auth import SERVICE_TOKEN_HEADER
+
+
+@dataclass(frozen=True)
+class Actor:
+    account_id: UUID
+    authorization: str = field(repr=False)
+
+
+class Services:
+    def __init__(self, engagement, property_origin, engagement_token, property_token, transport=None):
+        for origin in (engagement, property_origin):
+            url = urlsplit(origin)
+            if (url.scheme not in ("http", "https") or not url.hostname or url.username is not None
+                    or url.path not in ("", "/") or url.query or url.fragment):
+                raise ValueError("Configure service origins without credentials or paths")
+        self.engagement, self.property = engagement.rstrip("/"), property_origin.rstrip("/")
+        self.engagement_token, self.property_token = engagement_token, property_token
+        self.transport = transport
+
+    def call(self, origin, path, authorization, token, method="GET"):
+        try:
+            with httpx.Client(timeout=3, follow_redirects=False, transport=self.transport) as client:
+                response = client.request(method, origin + path, headers={
+                    "Authorization": authorization, SERVICE_TOKEN_HEADER: token})
+                if response.status_code in (401, 403, 404):
+                    raise HTTPException(response.status_code, "Resource unavailable")
+                if response.status_code != 200 or len(response.content) > 16384:
+                    raise HTTPException(503, "Service unavailable")
+                return response.json()
+        except (httpx.HTTPError, ValueError):
+            raise HTTPException(503, "Service unavailable") from None
+
+    def resolve(self, authorization):
+        result = self.call(self.engagement, "/internal/accounts/resolve", authorization,
+                           self.engagement_token, "POST")
+        try:
+            return UUID(result["account_id"])
+        except (ValueError, KeyError, TypeError):
+            raise HTTPException(503, "Service unavailable") from None
+
+    def require_revision(self, actor, command):
+        result = self.call(self.property,
+                           f"/internal/listings/{command.listing_id}/revisions/{command.listing_revision_id}",
+                           actor.authorization, self.property_token)
+        if result != {"listing_id": str(command.listing_id), "listing_revision_id": str(command.listing_revision_id)}:
+            raise HTTPException(503, "Service unavailable")
+
+
+class Authentication:
+    def __init__(self, verifier, callers, services):
+        self.verifier, self.callers, self.services = verifier, callers, services
+
+    def require(self, request):
+        credentials = request.headers.getlist(SERVICE_TOKEN_HEADER)
+        if len(credentials) != 1 or self.callers.authenticate(credentials[0]) != "frontend":
+            raise HTTPException(401, "Unauthorized")
+        values = request.headers.getlist("Authorization")
+        try:
+            authorization = values[0] if len(values) == 1 else None
+            self.verifier.verify_bearer(authorization)
+            return Actor(self.services.resolve(authorization), authorization)
+        except InvalidAccessToken:
+            raise HTTPException(401, "Unauthorized") from None
+        except VerificationUnavailable:
+            raise HTTPException(503, "Service unavailable") from None
