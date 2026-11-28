@@ -33,3 +33,24 @@ Run the full local + CI gate (`python project/tests/integration/identity_accepta
 ## Implementation decisions
 
 *(Record pinned RabbitMQ image tag, Compose profile choices, runbook review notes, and final Phase 07 local + CI completion evidence here during execution.)*
+
+## Implementation decisions and verification
+
+- Previous gate: implementation `1fd2c72` / evidence `ef21233` passed full local acceptance (53 Property / 9 Engagement / 24 Agent / 14 standalone / 8 stack) and [CI](https://github.com/BigBug-Mora/BigBug-university/actions/runs/46184433216) before 7.4 began (2026-11-29, Asia/Colombo).
+- Production/local `jobs` is an explicit Compose profile. The default Property health-only startup and existing `identity` profile remain compatible. The identity-test override activates the Agent runtimes with fictional credentials and executor. All three runtimes share the same `estateflow-agent:local` image built from `project/services/agent/Dockerfile` / `project/` context, with separate API, dispatcher and Celery commands. The existing `project/main.py` remains the Property-only development entrypoint; the runbook explicitly names the Agent Compose commands rather than changing its established behavior.
+- Pin RabbitMQ **4.4.1**, persist to the project-owned `rabbitmq-data` volume, and expose no host broker/management port. Agent API binds only localhost **8002** and has no broker startup/health dependency. Dispatcher readiness checks its DB; worker readiness checks that its exact scoped broker queue has a consumer. Celery remote control remains disabled; no extra control queues are needed for health checks.
+- A first local 7.4 attempt exposed an existing broker first-boot race: the image starts as root, and a root health probe could create `/var/lib/rabbitmq/.erlang.cookie` before RabbitMQ starts as its own user, causing `eacces`. Inspection confirmed the image has `gosu` and a RabbitMQ-owned data directory. Both production and disposable health probes now run **`gosu rabbitmq rabbitmq-diagnostics -q check_running`**, fixing the owner of cookie creation rather than changing cookie permissions or restarting around the defect. The full gate is rerun on that source.
+- `fixture_identity.py` performs the existing OIDC fixture PKCE/code exchange and retains access tokens only in memory. `jobs_acceptance.py` calls the actual container HTTP APIs: Cognito verification → Engagement account resolution → Property-owned saved-revision authorization → Agent acceptance. There is no auth bypass or Property/Engagement SQL from Agent.
+- Container smoke stops the actual production broker, checks API health/202 queued acceptance and persisted failed publish, restarts the broker and waits for automatic success, replays the action/injects a duplicate frame, checks account isolation, then starts a separate scoped API/worker plus a one-shot dispatcher against the same DB/broker. Wrong-queue injection proves the DB guard; the second scope only completes when its own processes run. One-off containers are explicitly removed and CLI processes reaped before the runner removes both disposable broker volumes/network.
+- `infra/runbooks/background-jobs-cutover.md` documents exact role/migration commands, receiver-scoped credentials, scope names, dedicated private brokers, drain queries, explicit supersede/fencing SQL, scoped purge, hosted activation and smoke checks. Shared AWS migrations/deployment are deliberately **not** performed by Phase 07 or CI.
+
+```sh
+# Ubuntu WSL, cwd /home/sandaru/estateflow-phase04
+export PATH=/home/sandaru/.nvm/versions/node/v24.22.3/bin:/usr/local/bin:/usr/bin:/bin
+source /home/sandaru/.venvs/estateflow/bin/activate
+python project/tests/integration/identity_acceptance.py
+# In addition to every earlier check, the runner executes:
+# python -W error::ResourceWarning -m project.tests.integration.jobs_acceptance
+```
+
+Final source SHA, timings, test counts, cleanup verification and CI gate follow the complete local run. Phase 07 remains open until that pushed CI succeeds.

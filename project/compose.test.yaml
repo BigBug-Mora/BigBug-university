@@ -2,6 +2,7 @@ services:
   agent-test-broker:
     profiles: [agent-tests]
     image: rabbitmq:4.4.1
+    hostname: estateflow-agent-test-broker
     environment:
       RABBITMQ_DEFAULT_USER: estateflow_fixture
       RABBITMQ_DEFAULT_PASS: disposable-amqp
@@ -10,7 +11,7 @@ services:
     volumes:
       - agent-test-broker-data:/var/lib/rabbitmq
     healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_running"]
+      test: ["CMD", "gosu", "rabbitmq", "rabbitmq-diagnostics", "-q", "check_running"]
       interval: 2s
       timeout: 5s
       retries: 30

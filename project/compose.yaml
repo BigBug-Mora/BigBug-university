@@ -1,3 +1,30 @@
+x-agent: &agent-runtime
+  profiles: [jobs]
+  image: estateflow-agent:local
+  build:
+    context: .
+    dockerfile: services/agent/Dockerfile
+  environment:
+    ESTATEFLOW_EXECUTION_SCOPE: ${ESTATEFLOW_EXECUTION_SCOPE:-}
+    ESTATEFLOW_AGENT_DATABASE_URL: ${ESTATEFLOW_AGENT_DATABASE_URL:-}
+    ESTATEFLOW_AGENT_BROKER_URL: ${ESTATEFLOW_AGENT_BROKER_URL:-}
+    ESTATEFLOW_AGENT_EXECUTOR: ${ESTATEFLOW_AGENT_EXECUTOR:-disabled}
+    ESTATEFLOW_AGENT_LEASE_TTL_SECONDS: ${ESTATEFLOW_AGENT_LEASE_TTL_SECONDS:-60}
+    ESTATEFLOW_AGENT_HEARTBEAT_INTERVAL_SECONDS: ${ESTATEFLOW_AGENT_HEARTBEAT_INTERVAL_SECONDS:-15}
+    ESTATEFLOW_AGENT_SOFT_TIMEOUT_SECONDS: ${ESTATEFLOW_AGENT_SOFT_TIMEOUT_SECONDS:-120}
+    ESTATEFLOW_AGENT_HARD_TIMEOUT_SECONDS: ${ESTATEFLOW_AGENT_HARD_TIMEOUT_SECONDS:-150}
+    ESTATEFLOW_AGENT_DISPATCHER_POLL_SECONDS: ${ESTATEFLOW_AGENT_DISPATCHER_POLL_SECONDS:-1}
+    ESTATEFLOW_AGENT_RETRY_BASE_SECONDS: ${ESTATEFLOW_AGENT_RETRY_BASE_SECONDS:-1}
+    ESTATEFLOW_AGENT_RETRY_MAX_SECONDS: ${ESTATEFLOW_AGENT_RETRY_MAX_SECONDS:-30}
+    ESTATEFLOW_COGNITO_ISSUER: ${ESTATEFLOW_COGNITO_ISSUER:-}
+    ESTATEFLOW_COGNITO_CLIENT_ID: ${ESTATEFLOW_COGNITO_CLIENT_ID:-}
+    ESTATEFLOW_TEST_ALLOW_HTTP_ISSUER: ${ESTATEFLOW_TEST_ALLOW_HTTP_ISSUER:-0}
+    ESTATEFLOW_ENGAGEMENT_BASE_URL: http://engagement-service:8000
+    ESTATEFLOW_PROPERTY_BASE_URL: http://property-service:8000
+    ESTATEFLOW_FRONTEND_TO_AGENT_TOKEN: ${ESTATEFLOW_FRONTEND_TO_AGENT_TOKEN:-}
+    ESTATEFLOW_AGENT_TO_PROPERTY_TOKEN: ${ESTATEFLOW_AGENT_TO_PROPERTY_TOKEN:-}
+    ESTATEFLOW_AGENT_TO_ENGAGEMENT_TOKEN: ${ESTATEFLOW_AGENT_TO_ENGAGEMENT_TOKEN:-}
+
 services:
   property-service:
     build:
@@ -62,3 +89,54 @@ services:
       ESTATEFLOW_PROPERTY_BASE_URL: http://property-service:8000
       ESTATEFLOW_FRONTEND_TO_ENGAGEMENT_TOKEN: ${ESTATEFLOW_FRONTEND_TO_ENGAGEMENT_TOKEN:-}
       ESTATEFLOW_FRONTEND_TO_PROPERTY_TOKEN: ${ESTATEFLOW_FRONTEND_TO_PROPERTY_TOKEN:-}
+  rabbitmq:
+    profiles: [jobs]
+    image: rabbitmq:4.4.1
+    hostname: estateflow-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${ESTATEFLOW_RABBITMQ_USER:-estateflow}
+      RABBITMQ_DEFAULT_PASS: ${ESTATEFLOW_RABBITMQ_PASSWORD:-}
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "gosu", "rabbitmq", "rabbitmq-diagnostics", "-q", "check_running"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+  agent-api:
+    <<: *agent-runtime
+    ports:
+      - "127.0.0.1:8002:8000"
+    depends_on:
+      property-service:
+        condition: service_healthy
+      engagement-service:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health', timeout=2).close()"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  agent-dispatcher:
+    <<: *agent-runtime
+    command: ["python", "-m", "project.services.agent.dispatcher"]
+    healthcheck:
+      test: ["CMD", "python", "-m", "project.services.agent.health", "dispatcher"]
+      interval: 5s
+      timeout: 6s
+      retries: 10
+  agent-worker:
+    <<: *agent-runtime
+    command: ["celery", "-A", "project.services.agent.worker:app", "worker", "--concurrency=2", "--loglevel=WARNING", "--without-gossip", "--without-mingle"]
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-m", "project.services.agent.health", "worker"]
+      interval: 5s
+      timeout: 6s
+      retries: 15
+
+
+volumes:
+  rabbitmq-data:

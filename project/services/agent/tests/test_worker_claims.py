@@ -82,7 +82,8 @@ class ClaimTests(AgentCase):
             self.assertEqual(self.row("SELECT count(*) AS n FROM agent.dispatches WHERE job_id=%s", (job["id"],))["n"], expected)
 
     def test_transient_then_success_and_heartbeat_during_stall(self):
-        job = self.submit(self.command(input_snapshot={"mode": "transient_then_succeed", "fail_first_n": 1, "stall_ms": 1200}))
+        self.settings = self.settings.model_copy(update={"lease_ttl_seconds": 3, "heartbeat_interval_seconds": .2})
+        job = self.submit(self.command(input_snapshot={"mode": "transient_then_succeed", "fail_first_n": 1, "stall_ms": 3500}))
         self.assertEqual(run_job(self.settings, self.message(job)), "transient_failure")
         self.due(job)
         self.assertEqual(run_job(self.settings, self.message(job)), "succeeded")

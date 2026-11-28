@@ -1,4 +1,21 @@
 services:
+  rabbitmq:
+    profiles: [identity]
+    environment:
+      RABBITMQ_DEFAULT_USER: estateflow_fixture
+      RABBITMQ_DEFAULT_PASS: disposable-amqp
+  agent-api: &agent-test-runtime
+    profiles: [identity]
+    environment:
+      ESTATEFLOW_EXECUTION_SCOPE: ci
+      ESTATEFLOW_AGENT_DATABASE_URL: postgresql://estateflow_agent:disposable-agent@db:5432/estateflow_test
+      ESTATEFLOW_AGENT_BROKER_URL: amqp://estateflow_fixture:disposable-amqp@rabbitmq:5672//
+      ESTATEFLOW_AGENT_EXECUTOR: deterministic
+      ESTATEFLOW_AGENT_DISPATCHER_POLL_SECONDS: "0.2"
+  agent-dispatcher:
+    <<: *agent-test-runtime
+  agent-worker:
+    <<: *agent-test-runtime
   property-service:
     environment:
       ESTATEFLOW_PROPERTY_DATABASE_URL: postgresql://estateflow_property:disposable-property@db:5432/estateflow_test

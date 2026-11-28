@@ -51,3 +51,5 @@ python project/tests/integration/identity_acceptance.py
 ```
 
 Implementation **`1fd2c72e22c92b00a9cd590323458221e123543b`**. Full local runner exited **0** on **2026-11-29 (Asia/Colombo)**: frontend lint/build/typecheck passed; **14 standalone checks (19.8 s)**; PostgreSQL 17 / **0002 (head)** / unchanged SQL assertions passed; **53 Property tests (26.426 s)**; **9 Engagement tests (2.033 s)**; **24 Agent tests (50.516 s)**, including seven actual RabbitMQ/Celery resilience cases; shared image build; **8 Compose browser checks (1.1 min)**. No ResourceWarnings. Worker processes/log files were closed; disposable containers, network and `estateflow-identity-test_agent-test-broker-data` volume were removed. 7.4 waits for pushed CI success.
+
+CI gate: evidence head **`ef21233ac4e561203d0791b6e6d4fd91748b85da`**, containing implementation **`1fd2c72e22c92b00a9cd590323458221e123543b`**, [passed GitHub Actions](https://github.com/BigBug-Mora/BigBug-university/actions/runs/46184433216) on **2026-11-29 (Asia/Colombo)**. API confirmed `status=completed`, `conclusion=success` before 7.4 began.

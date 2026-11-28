@@ -29,6 +29,9 @@ TEST_SETTINGS = {
     "ESTATEFLOW_FRONTEND_TO_ENGAGEMENT_TOKEN": "estateflow-fixture-frontend-token",
     "ESTATEFLOW_FRONTEND_TO_PROPERTY_TOKEN": "estateflow-fixture-frontend-to-property-token",
     "ESTATEFLOW_PROPERTY_TO_ENGAGEMENT_TOKEN": "estateflow-fixture-property-to-engagement-token",
+    "ESTATEFLOW_FRONTEND_TO_AGENT_TOKEN": "estateflow-fixture-frontend-to-agent-token",
+    "ESTATEFLOW_AGENT_TO_PROPERTY_TOKEN": "estateflow-fixture-agent-to-property-token",
+    "ESTATEFLOW_AGENT_TO_ENGAGEMENT_TOKEN": "estateflow-fixture-agent-to-engagement-token",
     "ESTATEFLOW_ENGAGEMENT_BASE_URL": "http://engagement-service:8000",
     "ESTATEFLOW_ENGAGEMENT_DATABASE_URL": f"{RUNTIME}@db:5432/estateflow_test",
     "ESTATEFLOW_TEST_ENGAGEMENT_DATABASE_URL": f"{RUNTIME}@127.0.0.1:55432/estateflow_test",
@@ -76,7 +79,7 @@ def main():
     try:
         run(*COMPOSE, "down", "--volumes", "--timeout", "5")
         for script in ("lint", "build", "typecheck", "test:e2e"):
-            run(*npm, "run", script, cwd=FRONTEND, timeout=180,
+            run(*npm, "run", script, cwd=FRONTEND, timeout=360,
                 environment={"ESTATEFLOW_TEST_IDENTITY_STACK": "0", "NEXT_TELEMETRY_DISABLED": "1"})
         run(*COMPOSE, "up", "-d", "--wait", "db")
         run(python, "-m", "alembic", "-c", "project/alembic.ini", "upgrade", "head")
@@ -101,6 +104,7 @@ def main():
         run("docker", "build", "-f", "project/services/agent/Dockerfile", "-t", "estateflow-agent-test", "project", timeout=600)
         run(*COMPOSE, "up", "--build", "-d", "--wait", timeout=600)
         wait_for_frontend()
+        run(python, "-W", "error::ResourceWarning", "-m", "project.tests.integration.jobs_acceptance", timeout=240)
         run(*npm, "run", "test:e2e", cwd=FRONTEND, timeout=240)
     except Exception:
         run(*COMPOSE, "logs", "--no-color", "--tail", "80", check=False, timeout=20)
