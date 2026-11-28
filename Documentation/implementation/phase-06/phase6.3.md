@@ -45,3 +45,5 @@ python project/tests/integration/identity_acceptance.py
 ```
 
 Implementation **`eae1c794ce79aa95a995841a9a4b03e003fccb07`**. Full runner exited **0** on **2026-11-28 (Asia/Colombo)**: frontend lint/build/typecheck passed with no warnings/errors; **14 standalone checks passed (22.8 s)**; SQL fixtures/assertions and Alembic **0001 (head)** passed on PostgreSQL 17; **51 Property tests passed (23.906 s)**; **9 Engagement tests passed (2.587 s)**; **7 Compose browser checks passed (56.6 s)**. Containers/network were removed. Existing zero-photo showcase and search workflows passed. Real HTTP photo workflow and viewport screenshots follow only in 6.4 with its deterministic S3 fixture; CI must pass on the pushed implementation/evidence before 6.4 begins.
+
+CI gate: evidence head **`f426c365be91b58eb5e0cb3ef990cd830ffd875f`**, containing implementation **`eae1c794ce79aa95a995841a9a4b03e003fccb07`**, [passed GitHub Actions](https://github.com/BigBug-Mora/BigBug-university/actions/runs/46175711055). The API confirmed `status=completed`, `conclusion=success` before 6.4 began.
