@@ -41,6 +41,7 @@ class AgentCase(unittest.TestCase):
 
         services = Services("http://engagement", "http://property", "fixture-agent-engagement", "fixture-agent-property", httpx.MockTransport(serve))
         authentication = Authentication(Verifier(), ServiceAuthenticator({"frontend": "fixture-frontend-agent"}), services)
+        self.services, self.authentication = services, authentication
         self.client = self.enterContext(TestClient(build_app(self.settings, authentication, services)))
 
     def command(self, **fields):

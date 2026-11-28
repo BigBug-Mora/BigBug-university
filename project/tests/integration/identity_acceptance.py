@@ -13,7 +13,7 @@ FRONTEND = ROOT / "project/frontend"
 COMPOSE = [
     "docker", "compose", "-p", "estateflow-identity-test",
     "-f", "project/compose.yaml", "-f", "project/compose.test.yaml",
-    "-f", "project/compose.identity-test.yaml", "--profile", "identity",
+    "-f", "project/compose.identity-test.yaml", "--profile", "identity", "--profile", "agent-tests",
 ]
 MIGRATOR = "postgresql://estateflow_migrator:disposable-migration@127.0.0.1:55432/estateflow_test"
 RUNTIME = "postgresql://estateflow_engagement:disposable-engagement"
@@ -36,6 +36,7 @@ TEST_SETTINGS = {
     "ESTATEFLOW_TEST_PROPERTY_DATABASE_URL": "postgresql://estateflow_property:disposable-property@127.0.0.1:55432/estateflow_test",
     "ESTATEFLOW_AGENT_DATABASE_URL": "postgresql://estateflow_agent:disposable-agent@127.0.0.1:55432/estateflow_test",
     "ESTATEFLOW_EXECUTION_SCOPE": "ci",
+    "ESTATEFLOW_AGENT_BROKER_URL": "amqp://estateflow_fixture:disposable-amqp@127.0.0.1:5679//",
     "ESTATEFLOW_DATABASE_URL": MIGRATOR.replace("postgresql:", "postgresql+psycopg:", 1),
 }
 
@@ -73,7 +74,7 @@ def main():
     python = sys.executable
     npm = ("cmd.exe", "/d", "/c", "npm.cmd") if os.name == "nt" else ("npm",)
     try:
-        run(*COMPOSE, "down", "--timeout", "5")
+        run(*COMPOSE, "down", "--volumes", "--timeout", "5")
         for script in ("lint", "build", "typecheck", "test:e2e"):
             run(*npm, "run", script, cwd=FRONTEND, timeout=180,
                 environment={"ESTATEFLOW_TEST_IDENTITY_STACK": "0", "NEXT_TELEMETRY_DISABLED": "1"})
@@ -93,6 +94,7 @@ def main():
         psql("estateflow_migrator", "-f", "/fixtures/listings.sql", "-f", "/checks/assert_database.sql")
         run(python, "-m", "alembic", "-c", "project/alembic.ini", "upgrade", "head")
         run(python, "-m", "alembic", "-c", "project/alembic.ini", "current", "--check-heads")
+        run(*COMPOSE, "up", "-d", "--wait", "agent-test-broker", timeout=240)
         for service in ("property", "engagement", "agent"):
             run(python, "-W", "error::ResourceWarning", "-m", "unittest", "discover",
                 "-s", f"project/services/{service}/tests", "-v")
@@ -104,7 +106,7 @@ def main():
         run(*COMPOSE, "logs", "--no-color", "--tail", "80", check=False, timeout=20)
         raise
     finally:
-        run(*COMPOSE, "down", "--timeout", "5", timeout=30)
+        run(*COMPOSE, "down", "--volumes", "--timeout", "5", timeout=45)
 
 
 if __name__ == "__main__":

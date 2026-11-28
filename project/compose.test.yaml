@@ -1,4 +1,19 @@
 services:
+  agent-test-broker:
+    profiles: [agent-tests]
+    image: rabbitmq:4.4.1
+    environment:
+      RABBITMQ_DEFAULT_USER: estateflow_fixture
+      RABBITMQ_DEFAULT_PASS: disposable-amqp
+    ports:
+      - "127.0.0.1:5679:5672"
+    volumes:
+      - agent-test-broker-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_running"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
   db:
     image: postgres:17-bookworm
     environment:
@@ -17,3 +32,6 @@ services:
       interval: 2s
       timeout: 3s
       retries: 15
+
+volumes:
+  agent-test-broker-data:
