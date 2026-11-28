@@ -7,7 +7,7 @@ Define photo file rules, implement authorized direct-to-S3 transfers and upload 
 - [x] [6.1 · Photo rules, S3 presigned transfers, and upload verification](phase6.1.md). Extend `estateflow_property` grants, define allowed image types and size limits, implement `boto3` S3 presigned upload/read adapters (with a deterministic local S3 fixture for offline/CI tests), and add seller-owned upload-initiation and verification endpoints.
 - [x] [6.2 · Revision photo attachments, showcase galleries, and published reads](phase6.2.md). Attach verified photos to `property.revision_photos`, save `property.showcase_photos` and `property.showcase_featured_photos` atomically in `SaveShowcase`, enforce `Publish` verified-media checks, and return short-lived presigned read URLs on preview, published listing, and search (`cover_photo`).
 - [x] [6.3 · Seller photo manager, showcase story editor, and buyer photo UI](phase6.3.md). Add direct-browser S3 upload with per-file progress/retry and metadata verification in `/seller/workspace/[listingId]`, add gallery/caption/featured-story authoring in `ShowcaseEditor`, and render `cover_photo` thumbnails on `/buyer/search` cards alongside existing `ListingShowcase` photo rendering.
-- [ ] [6.4 · CI and end-to-end photo acceptance plus real S3 round trip](phase6.4.md). Add `project/frontend/tests/photos-stack.spec.ts` exercising browser upload → verify → draft attach → showcase gallery + featured story → publish → buyer/search rendering with a local S3 fixture in Compose/CI, and separately verify a real S3 round trip against the shared Mumbai bucket (`estateflow-dev-photos-bigbug-mumbai`).
+- [x] [6.4 · CI and end-to-end photo acceptance plus real S3 round trip](phase6.4.md). Add `project/frontend/tests/photos-stack.spec.ts` exercising browser upload → verify → draft attach → showcase gallery + featured story → publish → buyer/search rendering with a local S3 fixture in Compose/CI, and separately verify a real S3 round trip against the shared Mumbai bucket (`estateflow-dev-photos-bigbug-mumbai`).
 
 ## Scope and ownership
 
@@ -42,3 +42,20 @@ Use the existing PostgreSQL 17 schema (`0001_initial_schema.sql`), Phase 3 draft
 ## Downstream handoff
 
 Phase 08 (Property Inspector Agent) reads verified `revision_photos` and short-lived authorized S3 URLs/objects for a specific listing revision. Phase 09 (Property Showcase Creator Agent) chooses gallery order, captions, and up to 3 featured photo stories using the exact same `showcase_photos` and `showcase_featured_photos` transaction. Phase 17 configures the final hosted origin in the S3 bucket CORS policy.
+
+## Completion evidence
+
+Completed sequentially on **2026-11-28–29 (Asia/Colombo)**. Planning commit `894d74e` [passed CI](https://github.com/BigBug-Mora/BigBug-university/actions/runs/46172629943) before implementation. Each subphase passed full local acceptance and pushed CI before its successor began.
+
+| Subphase | Implementation / evidence | Property / Engagement / standalone / Compose | CI |
+| --- | --- | --- | --- |
+| 6.1 | `17cc8fc` / `0a6c4cc` | 47 / 9 / 14 / 7 | [Passed 2026-11-28](https://github.com/BigBug-Mora/BigBug-university/actions/runs/46173827332) |
+| 6.2 | `a076447` / `2e9783f` | 51 / 9 / 14 / 7 | [Passed 2026-11-28](https://github.com/BigBug-Mora/BigBug-university/actions/runs/46174751152) |
+| 6.3 | `eae1c79` / `f426c36` | 51 / 9 / 14 / 7 | [Passed 2026-11-28](https://github.com/BigBug-Mora/BigBug-university/actions/runs/46175711055) |
+| 6.4 | `9bcb039` / `a33c206`; live harness/CORS `7e0ec7d` | 51 / 9 / 14 / 8 | [Passed 2026-11-29](https://github.com/BigBug-Mora/BigBug-university/actions/runs/46177171349) |
+
+Every local gate ran `python project/tests/integration/identity_acceptance.py` using Ubuntu WSL Docker Engine + Compose, including frontend lint/build/typecheck, standalone OIDC/navigation, disposable PostgreSQL 17 migration/role/fixture checks, Property/Engagement suites and full-stack browser checks. Six desktop/mobile photo screenshots were visually reviewed without overflow; rendered images had positive `naturalWidth`. Full commands, test timings and full Git SHAs are recorded in the individual subphase plans and [6.4 closeout](phase6.4.md#sequential-closeout).
+
+**Separate live S3 passed on 2026-11-29**, outside CI, against the requested Mumbai bucket/profile: localhost CORS preflight → Property presigned PUT → HEAD/ETag/version-pinned Range verification → presigned GET with matching SHA-256 (**68 bytes**) → object/version deletion with subsequent HEAD confirming absence. The initially missing CORS rule was applied with existing profile permissions using `infra/aws/property-photos-cors.json`, then rechecked. No owner console step, IAM change, credential or signed-URL disclosure was required. The local profile needed the optional `botocore[crt]==1.44.13` dependency. Disposable database resources were removed. [Exact anonymized evidence](phase6.4.md#separate-real-s3-round-trip-result)
+
+Phase 6 and the roadmap are ticked only after the local, pushed-CI and live-S3 gates passed. The final completion update is pushed separately, with its newly triggered final CI checked before handoff and linked in the final reply.
