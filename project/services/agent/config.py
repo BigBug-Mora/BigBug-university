@@ -17,6 +17,7 @@ class Settings(BaseModel):
     retry_base_seconds: float = Field(default=1, gt=0)
     retry_max_seconds: float = Field(default=30, gt=0, le=300)
     redispatch_seconds: float = Field(default=60, gt=0)
+    executor: str = "disabled"
 
     @model_validator(mode="after")
     def bounds(self):

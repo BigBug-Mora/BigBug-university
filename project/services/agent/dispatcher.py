@@ -2,17 +2,12 @@
 import argparse
 import signal
 from threading import Event
-from uuid import uuid4
 from sqlalchemy.exc import SQLAlchemyError
 from .config import Settings
 from .db import transaction, one, rows
 from .rabbitmq import publish, BrokerUnavailable
-
-
-def add_dispatch(db, job, available_at):
-    return one(db, """INSERT INTO agent.dispatches (id,job_id,dispatch_no,available_at)
-        SELECT %s,%s,coalesce(max(dispatch_no),0)+1,%s FROM agent.dispatches WHERE job_id=%s RETURNING id""",
-        (uuid4(), job, available_at, job))
+from .outbox import add_dispatch
+from .recovery import recover_stale_jobs_and_attempts
 
 
 def reconcile(db, settings):
@@ -30,6 +25,7 @@ def reconcile(db, settings):
 
 def dispatch_once(settings, publisher=publish):
     with transaction(settings) as db:
+        recover_stale_jobs_and_attempts(db, settings)
         reconcile(db, settings)
     count = 0
     # Bound each transaction to one network publish and its confirm deadline.
