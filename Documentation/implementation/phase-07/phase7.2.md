@@ -59,3 +59,5 @@ python project/tests/integration/identity_acceptance.py
 ```
 
 Implementation **`6e13d59d982a4fce792dc6fc329bb06e705a0490`**. Full runner exited **0** on **2026-11-29 (Asia/Colombo)**: frontend lint/build/typecheck passed; **14 standalone checks (20.0 s)**; PostgreSQL 17 / **0002 (head)** / original SQL assertions passed; **53 Property tests (21.994 s)**; **9 Engagement tests (1.871 s)**; **17 Agent tests (9.270 s)**; shared image build; **8 Compose browser checks (59.1 s)**. The additional exact focused command `python -W error::ResourceWarning -m unittest project/services/agent/tests/test_worker_claims.py -v` passed **9 tests (8.331 s)** against the same disposable runtime role. No ResourceWarnings; disposable containers/network were removed. 7.3 waits for pushed CI success.
+
+CI gate: evidence head **`23a82c3b3bef6a4ab26bd852058186563f2e5cd6`**, containing implementation **`6e13d59d982a4fce792dc6fc329bb06e705a0490`**, [passed GitHub Actions](https://github.com/BigBug-Mora/BigBug-university/actions/runs/46183441371) on **2026-11-29 (Asia/Colombo)**. API confirmed `status=completed`, `conclusion=success` before 7.3 began.
