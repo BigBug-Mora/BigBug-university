@@ -42,3 +42,7 @@ Use the existing PostgreSQL 17 `agent.*` tables (`0001_initial_schema.sql`), sha
 ## Downstream handoff
 
 Phases 08 (`Property Inspector Agent`) and 09 (`Property Showcase Creator Agent`) implement the real LangGraph/Bedrock workflow handlers behind the Phase 07 worker executor registry using `inspect_listing` and `generate_showcase`, calling `Property` APIs and recording step traces in `agent.runs`. Phases 10–14 wire Seller Workspace UI triggers and recoverable polling to `agent-api`. Phase 17 provisions dedicated hosted RabbitMQ/worker credentials, sets the hosted `ESTATEFLOW_EXECUTION_SCOPE`, and follows `infra/runbooks/background-jobs-cutover.md`.
+
+## Execution decisions
+
+Planning commit `7e68353f10c0233fe3781115063ffe248504afbb` [passed CI on attempt 2](https://github.com/BigBug-Mora/BigBug-university/actions/runs/46180964086) before 7.1 implementation (2026-11-29, Asia/Colombo); the first attempt hit an existing S3 fixture host-port collision on the runner. `0001` stays immutable. Migration `0002` persists bounded immutable job inputs, and existing `available_at` columns implement the plan's retry/publish deadlines. Agent ownership checks use a narrow Property-owned authenticated revision HTTP operation and Engagement's existing account resolver, with receiver-scoped service credentials and zero cross-schema Agent SQL. [7.1 decisions](phase7.1.md#contract-decisions-and-prerequisite)
