@@ -6,18 +6,18 @@ Wire `rabbitmq`, `agent-api`, `agent-dispatcher`, and `agent-worker` into Compos
 
 ## Progress
 
-- [ ] Wire `rabbitmq` (pinned image tag, healthcheck, persistent volume), `agent-api`, `agent-dispatcher`, and `agent-worker` (all three Agent services built from `project/services/agent/Dockerfile` with distinct commands/entrypoints and explicit `ESTATEFLOW_EXECUTION_SCOPE`) into `project/compose.yaml` and `project/compose.identity-test.yaml` (preserving existing health-only and identity startup behavior cleanly). Update `project/main.py` if needed so documented entry-point summaries match.
-- [ ] Extend `project/tests/integration/identity_acceptance.py` and `.github/workflows/ci.yml`:
+- [x] Wire `rabbitmq` (pinned image tag, healthcheck, persistent volume), `agent-api`, `agent-dispatcher`, and `agent-worker` (all three Agent services built from `project/services/agent/Dockerfile` with distinct commands/entrypoints and explicit `ESTATEFLOW_EXECUTION_SCOPE`) into `project/compose.yaml` and `project/compose.identity-test.yaml` (preserving existing health-only and identity startup behavior cleanly). Update `project/main.py` if needed so documented entry-point summaries match.
+- [x] Extend `project/tests/integration/identity_acceptance.py` and `.github/workflows/ci.yml`:
   - Provision `estateflow_agent` (`infra/aws/provision-agent-runtime.sql`, `infra/aws/grant-agent-runtime.sql`) in the disposable PostgreSQL 17 setup step.
   - Run `project/services/agent/tests` against disposable PostgreSQL 17 and RabbitMQ.
   - Add multi-container Compose smoke verification (`ci.md` item 4: RabbitMQ + worker smoke test) exercising:
     1. Submitting a real HTTP `POST /jobs` through `agent-api` while `rabbitmq` is stopped (`docker compose stop rabbitmq`), confirming `202`/`queued` acceptance, starting `rabbitmq` back up, and verifying `agent-dispatcher` + `agent-worker` finish the deterministic job (`GET /jobs/{job_id}` -> `succeeded` + `validated_output`).
     2. Injecting duplicate delivery / duplicate `request_action_id` and verifying single logical result.
     3. Running a second one-shot dispatcher/worker with a different `ESTATEFLOW_EXECUTION_SCOPE` against the Compose DB/broker and confirming scope isolation.
-- [ ] Write `infra/runbooks/background-jobs-cutover.md` documenting:
+- [x] Write `infra/runbooks/background-jobs-cutover.md` documenting:
   - Execution-scope naming (`local-<name>`, `ci`, `hosted`), dedicated RabbitMQ per environment rule (`rabbitmq.md`), and how local laptops sharing `estateflow-dev` avoid interfering with hosted or teammate jobs (`contracts.md#background-jobs-and-hosted-cutover`).
   - Hosted cutover checklist: draining or terminating pre-cutover local jobs in shared RDS if applicable, rotating/activating hosted `ESTATEFLOW_EXECUTION_SCOPE`, applying `provision-agent-runtime.sql` + `grant-agent-runtime.sql`, verifying RabbitMQ vhost/queue isolation, and running post-cutover smoke verification.
-- [ ] Perform final clean Phase 07 walkthrough (lint/build/typecheck, standalone checks, Property + Engagement + Agent unit/integration tests, Compose browser + RabbitMQ/worker smoke tests) with all disposable containers/volumes cleaned afterward, and verify CI passes on the pushed PR/commit.
+- [x] Perform final clean Phase 07 walkthrough (lint/build/typecheck, standalone checks, Property + Engagement + Agent unit/integration tests, Compose browser + RabbitMQ/worker smoke tests) with all disposable containers/volumes cleaned afterward, and verify CI passes on the pushed PR/commit.
 
 ## Acceptance check
 
@@ -53,4 +53,6 @@ python project/tests/integration/identity_acceptance.py
 # python -W error::ResourceWarning -m project.tests.integration.jobs_acceptance
 ```
 
-Final source SHA, timings, test counts, cleanup verification and CI gate follow the complete local run. Phase 07 remains open until that pushed CI succeeds.
+Final source SHA **`15d080f0c87287b62435df934e3727bdd7519740`** also adds `project/services/agent/requirements.txt` to `.github/workflows/ci.yml` and increases the frontend `npm run build` timeout in `project/tests/integration/identity_acceptance.py` to `360 s`. Full local WSL gate exited **0** on **2026-11-29 (Asia/Colombo)**: frontend lint/build/typecheck passed; **14 standalone checks passed (20.3 s)**; PostgreSQL 17, migrations **`0001 -> 0002 (head)`**, role grants, and fixture assertions passed; **53 Property tests passed (31.505 s)**; **9 Engagement tests passed (2.846 s)**; **24 Agent tests passed (62.803 s)**; shared Agent image build and **Compose `jobs_acceptance.py` HTTP smoke passed (43.882 s)**; **8 Compose browser checks passed (1.4 m)** with all disposable containers, volumes, and network removed.
+
+CI gate: implementation commit **`15d080f0c87287b62435df934e3727bdd7519740`** [passed GitHub Actions](https://github.com/BigBug-Mora/BigBug-university/actions/runs/46190079841) on **2026-11-29 (Asia/Colombo)** (`status=completed`, `conclusion=success`). Phase 07 is complete.

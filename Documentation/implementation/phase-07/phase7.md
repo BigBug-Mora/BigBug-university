@@ -7,7 +7,7 @@ Implement durable background job acceptance (`agent-api`), PostgreSQL outbox pub
 - [x] [7.1 · Agent runtime role, job acceptance API, and outbox dispatcher](phase7.1.md). Provision the scoped `estateflow_agent` PostgreSQL role, build the shared `project/services/agent/` image and configuration layer, configure RabbitMQ durable topology and publisher confirms, implement idempotent `POST /jobs` and recoverable `GET /jobs/{job_id}`, and implement `agent-dispatcher` transactional outbox publishing + reconciler ticks scoped by `ESTATEFLOW_EXECUTION_SCOPE`.
 - [x] [7.2 · Celery worker claims, lease heartbeats, retry recovery, and deterministic test job](phase7.2.md). Implement the 2-slot `agent-worker` Celery entry point from the shared agent image, atomic PostgreSQL row-locked job claims (`execution_scope` verified), fenced lease heartbeats, soft/hard execution timeouts, expired-lease recovery, transient vs permanent retry rules up to 3 attempts, single-result persistence in `agent.job_results`, and a deterministic test job.
 - [x] [7.3 · Resilience, execution-scope isolation, and privilege integration tests](phase7.3.md). Verify broker downtime survival, duplicate delivery / duplicate publish idempotency, worker crash lease expiry & recovery, transient 3-attempt vs permanent 1-attempt failure rules, dual-scope isolation across shared PostgreSQL + RabbitMQ, actor ownership isolation (`401`/`404`), and `estateflow_agent` privilege denials.
-- [ ] [7.4 · Compose multi-container wiring, CI RabbitMQ smoke suite, and cutover runbook](phase7.4.md). Wire `rabbitmq`, `agent-api`, `agent-dispatcher`, and `agent-worker` into `project/compose.yaml`, `project/compose.identity-test.yaml`, `project/tests/integration/identity_acceptance.py`, and `.github/workflows/ci.yml`, run multi-container downtime/duplicate/scope smoke checks, and publish the hosted cutover runbook.
+- [x] [7.4 · Compose multi-container wiring, CI RabbitMQ smoke suite, and cutover runbook](phase7.4.md). Wire `rabbitmq`, `agent-api`, `agent-dispatcher`, and `agent-worker` into `project/compose.yaml`, `project/compose.identity-test.yaml`, `project/tests/integration/identity_acceptance.py`, and `.github/workflows/ci.yml`, run multi-container downtime/duplicate/scope smoke checks, and publish the hosted cutover runbook.
 
 ## Scope and ownership
 
@@ -46,3 +46,16 @@ Phases 08 (`Property Inspector Agent`) and 09 (`Property Showcase Creator Agent`
 ## Execution decisions
 
 Planning commit `7e68353f10c0233fe3781115063ffe248504afbb` [passed CI on attempt 2](https://github.com/BigBug-Mora/BigBug-university/actions/runs/46180964086) before 7.1 implementation (2026-11-29, Asia/Colombo); the first attempt hit an existing S3 fixture host-port collision on the runner. `0001` stays immutable. Migration `0002` persists bounded immutable job inputs, and existing `available_at` columns implement the plan's retry/publish deadlines. Agent ownership checks use a narrow Property-owned authenticated revision HTTP operation and Engagement's existing account resolver, with receiver-scoped service credentials and zero cross-schema Agent SQL. [7.1 decisions](phase7.1.md#contract-decisions-and-prerequisite)
+
+## Completion evidence
+
+Completed sequentially on **2026-11-29 (Asia/Colombo)**. Each subphase passed full local WSL acceptance and pushed GitHub Actions CI before its successor began.
+
+| Subphase | Implementation / evidence | Property / Engagement / Agent / standalone / Compose | CI |
+| --- | --- | --- | --- |
+| 7.1 | `fdf747b` / `005db28` | 53 / 9 / 8 / 14 / 8 | [Passed](https://github.com/BigBug-Mora/BigBug-university/actions/runs/46182435916) |
+| 7.2 | `6e13d59` / `23a82c3` | 53 / 9 / 17 / 14 / 8 | [Passed](https://github.com/BigBug-Mora/BigBug-university/actions/runs/46183441371) |
+| 7.3 | `1fd2c72` / `ef21233` | 53 / 9 / 24 / 14 / 8 | [Passed](https://github.com/BigBug-Mora/BigBug-university/actions/runs/46184433216) |
+| 7.4 | `15d080f` / closeout pushed below | 53 / 9 / 24 / 14 / 1 jobs HTTP smoke + 8 Playwright | [Passed](https://github.com/BigBug-Mora/BigBug-university/actions/runs/46190079841) |
+
+Full timings, commands, cleanup verification, and full Git SHAs are recorded in [7.4 verification](phase7.4.md#implementation-decisions-and-verification). Phase 07 and the roadmap are ticked after both full local acceptance and pushed CI succeeded.
