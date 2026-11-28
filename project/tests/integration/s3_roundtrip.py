@@ -6,6 +6,7 @@ Prints only operation outcomes, never credentials, locators or signed URLs.
 """
 
 import base64
+from contextlib import closing
 import hashlib
 import os
 import sys
@@ -111,7 +112,7 @@ def main():
     for key in ("ESTATEFLOW_S3_ENDPOINT_URL", "ESTATEFLOW_S3_PUBLIC_ENDPOINT_URL"):
         os.environ.pop(key, None)
     try:
-        with boto3.Session(profile_name="estateflow-dev", region_name=REGION).client("s3") as s3:
+        with closing(boto3.Session(profile_name="estateflow-dev", region_name=REGION).client("s3")) as s3:
             try:
                 harness.run(*harness.COMPOSE, "up", "-d", "--wait", "db")
                 harness.run(sys.executable, "-m", "alembic", "-c", "project/alembic.ini", "upgrade", "head")
