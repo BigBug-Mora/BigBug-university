@@ -4,6 +4,29 @@ services:
       ESTATEFLOW_PROPERTY_DATABASE_URL: postgresql://estateflow_property:disposable-property@db:5432/estateflow_test
       ESTATEFLOW_PRIVATE_DETAIL_ACTIVE_KEY_REF: fixture
       ESTATEFLOW_PRIVATE_DETAIL_KEYS: '{"fixture":"MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="}'
+      ESTATEFLOW_S3_BUCKET: fixture-photos
+      ESTATEFLOW_S3_REGION: ap-south-1
+      ESTATEFLOW_S3_ENDPOINT_URL: http://s3-fixture:47122
+      ESTATEFLOW_S3_PUBLIC_ENDPOINT_URL: http://127.0.0.1:47122
+      AWS_ACCESS_KEY_ID: fixture-s3-access
+      AWS_SECRET_ACCESS_KEY: fixture-s3-secret
+      AWS_EC2_METADATA_DISABLED: "true"
+    depends_on:
+      s3-fixture:
+        condition: service_healthy
+  s3-fixture:
+    image: python:3.14-slim
+    command: ["python", "/fixture/s3_fixture.py"]
+    user: "65534:65534"
+    ports:
+      - "127.0.0.1:47122:47122"
+    volumes:
+      - ./tests/fixtures/s3_fixture.py:/fixture/s3_fixture.py:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:47122/health', timeout=2).close()"]
+      interval: 2s
+      timeout: 3s
+      retries: 10
   identity-fixture:
     image: node:24-bookworm-slim
     command: ["node", "/fixture/oidc-fixture.mjs"]
