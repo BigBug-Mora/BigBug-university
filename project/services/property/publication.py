@@ -7,7 +7,7 @@ from fastapi import HTTPException
 from fastapi.encoders import jsonable_encoder
 from psycopg.types.json import Jsonb
 
-from . import drafts
+from . import drafts, media
 from .database import owned_listing
 from .publication_facts import reconcile
 from .published import read as read_published
@@ -47,6 +47,7 @@ def save_showcase(db, listing, seller, command):
         (uuid4(), listing, command.source_revision_id, command.parent_showcase_id,
          command.action_id, command.headline, command.description, Jsonb(command.highlights)),
     ).fetchone()
+    media.save_gallery(db, row["id"], listing, command)
     db.execute("UPDATE property.listings SET current_showcase_id=%s WHERE id=%s", (row["id"], listing))
     return encode(row)
 
@@ -91,7 +92,7 @@ def preview(db, listing, seller):
         missing.append("A showcase matching the current draft")
     return encode({**draft, "showcase": authored, "showcase_matches_draft": matches,
                    "publication": summary(db, listing), "missing_requirements": missing,
-                   "gallery_photos": [], "featured_photos": []})
+                   **media.gallery(db, authored["id"] if authored else None)})
 
 
 def publish(db, listing, seller, command):
@@ -109,6 +110,7 @@ def publish(db, listing, seller, command):
     missing = missing_requirements(db, listing, revision)
     if missing:
         raise HTTPException(422, "Publication requires: " + ", ".join(missing) + ".")
+    media.require_verified(db, command.listing_revision_id)
     outgoing = summary(db, listing)
     reconcile(db, listing, outgoing["listing_revision_id"] if outgoing else None, revision)
     publication_id = uuid4()

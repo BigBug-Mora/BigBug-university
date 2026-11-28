@@ -11,6 +11,7 @@ from fastapi import HTTPException
 
 from project.services.property.storage import MissingObject, Storage, get_storage
 from test_drafts import StoreCase
+from test_showcase import ShowcaseCase
 
 
 class PhotoTests(StoreCase):
@@ -165,3 +166,125 @@ class StorageTests(unittest.TestCase):
             with self.assertRaises(expected) as error:
                 Storage._call(failed)
             self.assertNotIn("secret", str(error.exception))
+
+
+class MediaTests(ShowcaseCase):
+    def setUp(self):
+        super().setUp()
+        self.storage = Mock()
+        self.storage.upload.return_value = {"upload_url": "https://fixture.invalid/put",
+                                            "required_headers": {}, "expires_in": 300}
+        self.storage.read.side_effect = lambda row: "https://fixture.invalid/" + str(row.get("photo_id", row.get("id")))
+        for module in ("photos", "media"):
+            self.enterContext(patch(f"project.services.property.{module}.get_storage", return_value=self.storage))
+        self.command, self.first, self.path = self.ready()
+        # Later zero-photo search tests share this disposable store; retire this
+        # test's media status so their unrelated reads need no signing fixture.
+        self.addCleanup(self.db.execute, "UPDATE property.photos SET upload_status='rejected' WHERE listing_id=%s",
+                        (self.first["listing_id"],))
+
+    def photo(self, status="verified", path=None):
+        path = path or self.path
+        result = self.client.post(path + "/photos/uploads", headers=self.owner, json={
+            "upload_action_id": str(uuid4()), "filename": "garden.png", "content_type": "image/png", "size_bytes": 32})
+        self.assertEqual(result.status_code, 200, result.text)
+        photo = result.json()["photo"]["id"]
+        if status != "pending":
+            self.storage.inspect.return_value = ({"ContentType": "image/png", "ContentLength": 32},
+                                                 b"\x89PNG\r\n\x1a\n" if status == "verified" else b"fake")
+            self.assertEqual(self.client.post(path + f"/photos/{photo}/verify", headers=self.owner).status_code,
+                             200 if status == "verified" else 422)
+        return photo
+
+    def save(self, draft, ids=None, **fields):
+        values = self.command["draft"] | fields
+        if ids is not None:
+            values["photo_ids"] = ids
+        return self.client.post(self.path + "/revisions", headers=self.owner, json={
+            "edit_action_id": str(uuid4()), "parent_revision_id": draft["revision"]["id"], "draft": values})
+
+    def authored(self, draft, gallery, featured=(), parent=None):
+        return self.client.post(self.path + "/showcases", headers=self.owner, json={
+            "action_id": str(uuid4()), "source_revision_id": draft["revision"]["id"], "parent_showcase_id": parent,
+            "headline": "Garden home", "description": "A seller authored home.", "highlights": ["Garden"],
+            "gallery_photos": [{"photo_id": photo, "caption": f"View {index}"} for index, photo in enumerate(gallery)],
+            "featured_photos": [{"photo_id": photo, "title": "Garden", "body": "A view of the garden."} for photo in featured]})
+
+    def test_revision_order_preservation_replacement_and_original_snapshot(self):
+        a, b = self.photo(), self.photo()
+        second = self.save(self.first, [b, a]).json()
+        self.assertEqual([photo["id"] for photo in second["photos"]], [b, a])
+        third = self.save(second, town="New town").json()
+        self.assertEqual(third["photos"], second["photos"])
+        fourth = self.save(third, []).json()
+        self.assertEqual(fourth["photos"], [])
+        replay = self.client.post("/listings", headers=self.owner, json=self.command).json()
+        self.assertEqual(replay["photos"], [])
+        self.assertEqual(self.db.execute("SELECT count(*) FROM property.revision_photos WHERE revision_id=%s",
+                                         (second["revision"]["id"],)).fetchone()[0], 2)
+
+    def test_unverified_foreign_missing_and_duplicate_attachments_leave_draft_intact(self):
+        pending, rejected, valid = self.photo("pending"), self.photo("rejected"), self.photo()
+        _, other = self.create()
+        foreign = self.photo(path="/listings/" + other["listing_id"])
+        for ids in ([pending], [rejected], [foreign], [str(uuid4())], [valid, valid], [str(uuid4()) for _ in range(21)]):
+            result = self.save(self.first, ids)
+            self.assertEqual(result.status_code, 422, result.text)
+            self.assertEqual(self.client.get(self.path, headers=self.owner).json(), self.first)
+        self.assertEqual(self.save(self.first, photo_ids=None).status_code, 422)
+        listing_photos = self.client.get(self.path + "/photos", headers=self.owner).json()
+        for photo in listing_photos:
+            self.assertEqual("url" in photo, photo["upload_status"] == "verified")
+
+    def test_gallery_and_feature_validation_rolls_back_showcase(self):
+        a, b = self.photo(), self.photo()
+        draft = self.save(self.first, [a, b]).json()
+        authored = self.authored(draft, [a], [a]).json()
+        unattached = self.photo()
+        for gallery, featured in [([a, a], []), ([a], [b]), ([unattached], []),
+                                   ([a, b], [a, a]), ([a, b], [a, b, a, b])]:
+            result = self.authored(draft, gallery, featured, authored["id"])
+            self.assertEqual(result.status_code, 422, result.text)
+            preview = self.client.get(self.path + "/showcase", headers=self.owner).json()
+            self.assertEqual(preview["showcase"]["id"], authored["id"])
+            self.assertEqual([photo["photo_id"] for photo in preview["gallery_photos"]], [a])
+        self.db.execute("UPDATE property.photos SET upload_status='rejected' WHERE id=%s", (a,))
+        self.assertEqual(self.authored(draft, [a], parent=authored["id"]).status_code, 422)
+        self.assertEqual(self.publish(draft, authored).status_code, 422)
+        self.assertEqual(self.client.get("/published-listings/" + self.first["listing_id"], headers=self.other).status_code, 404)
+        preview = self.client.get(self.path + "/showcase", headers=self.owner).json()
+        self.assertEqual(preview["photos"], [photo for photo in draft["photos"] if photo["id"] == b])
+        self.assertEqual(preview["gallery_photos"], [])
+        self.assertEqual(preview["featured_photos"], [])
+
+    def test_published_gallery_story_and_search_remain_isolated_until_publish(self):
+        a, b, c = self.photo(), self.photo(), self.photo()
+        second = self.save(self.first, [a, b]).json()
+        result = self.authored(second, [b, a], [a, b])
+        self.assertEqual(result.status_code, 200, result.text)
+        authored = result.json()
+        self.assertEqual(self.publish(second, authored).status_code, 200)
+
+        def buyer():
+            return self.client.get("/published-listings/" + self.first["listing_id"], headers=self.other).json()
+
+        def cover():
+            response = self.client.get("/published-listings?limit=50", headers=self.other)
+            self.assertEqual(response.headers["cache-control"], "no-store")
+            return next(row["cover_photo"] for row in response.json()["items"] if row["listing_id"] == self.first["listing_id"])
+
+        original = buyer()
+        self.assertEqual([photo["photo_id"] for photo in original["gallery_photos"]], [b, a])
+        self.assertEqual([photo["photo_id"] for photo in original["featured_photos"]], [a, b])
+        self.assertTrue(all(photo["url"].startswith("https://fixture.invalid/") for photo in original["gallery_photos"]))
+        self.assertNotIn("object_key", str(original))
+        self.assertEqual(cover()["photo_id"], b)
+        third = self.save(second, [c, a]).json()
+        newer = self.authored(third, [c, a], [c], authored["id"]).json()
+        preview = self.client.get(self.path + "/showcase", headers=self.owner).json()
+        self.assertEqual(preview["gallery_photos"][0]["photo_id"], c)
+        self.assertEqual(buyer(), original)
+        self.assertEqual(cover()["photo_id"], b)
+        self.assertEqual(self.publish(third, newer).status_code, 200)
+        self.assertEqual(buyer()["gallery_photos"][0]["photo_id"], c)
+        self.assertEqual(cover()["photo_id"], c)

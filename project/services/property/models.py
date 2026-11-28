@@ -26,6 +26,7 @@ class RoadWidth(Evidence):
 
 
 class Draft(Input):
+    photo_ids: list[UUID] | None = Field(default=None, max_length=20)
     property_type: Literal["house", "apartment", "land"]
     district: str | None = None
     town: str | None = None
@@ -66,6 +67,7 @@ class Draft(Input):
     @classmethod
     def dedicated_fields_only(cls, value):
         excluded = {
+            "photo_ids",
             "standard_fact_evidence",
             "access_road_width",
             "access_road_width_approved_for_public",
@@ -73,6 +75,14 @@ class Draft(Input):
         if value.keys() - (cls.model_fields.keys() - excluded):
             raise ValueError("Evidence requires a dedicated field")
         return value
+
+    @model_validator(mode="after")
+    def distinct_photos(self):
+        if "photo_ids" in self.model_fields_set and self.photo_ids is None:
+            raise ValueError("Supply a photo list or omit it to preserve attachments")
+        if self.photo_ids is not None and len(set(self.photo_ids)) != len(self.photo_ids):
+            raise ValueError("Photos must be distinct")
+        return self
 
 
 class CreateDraft(Input):
@@ -86,7 +96,20 @@ class SaveDraft(Input):
     draft: Draft
 
 
+class GalleryPhoto(Input):
+    photo_id: UUID
+    caption: Annotated[str, Field(max_length=500)] | None = None
+
+
+class FeaturedPhoto(Input):
+    photo_id: UUID
+    title: Annotated[str, Field(min_length=1, max_length=160)]
+    body: Annotated[str, Field(min_length=1, max_length=1000)]
+
+
 class SaveShowcase(Input):
+    gallery_photos: list[GalleryPhoto] = Field(default_factory=list, max_length=20)
+    featured_photos: list[FeaturedPhoto] = Field(default_factory=list, max_length=3)
     action_id: UUID
     source_revision_id: UUID
     parent_showcase_id: UUID | None = None
@@ -95,6 +118,15 @@ class SaveShowcase(Input):
     highlights: list[Annotated[str, Field(min_length=1, max_length=300)]] = Field(
         min_length=1, max_length=12
     )
+
+    @model_validator(mode="after")
+    def gallery_story(self):
+        gallery = [photo.photo_id for photo in self.gallery_photos]
+        featured = [photo.photo_id for photo in self.featured_photos]
+        if (len(set(gallery)) != len(gallery) or len(set(featured)) != len(featured)
+                or set(featured) - set(gallery)):
+            raise ValueError("Use distinct gallery photos and feature only gallery members")
+        return self
 
 
 class PublishListing(Input):

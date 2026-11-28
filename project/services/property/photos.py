@@ -114,6 +114,8 @@ def photo_routes(require_frontend_actor):
             get_storage()
             rows = db.execute("SELECT * FROM property.photos WHERE listing_id=%s ORDER BY created_at,id",
                               (listing_id,)).fetchall()
-            return jsonable_encoder([metadata(row) for row in rows])
+            storage = get_storage()
+            return jsonable_encoder([metadata(row) | ({"url": storage.read(row)}
+                                     if row["upload_status"] == "verified" else {}) for row in rows])
 
     return router

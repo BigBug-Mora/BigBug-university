@@ -6,6 +6,7 @@ from fastapi.encoders import jsonable_encoder
 from psycopg import sql
 
 from .models import SearchQuery
+from .media import with_url
 
 
 def literal_substring(value):
@@ -58,7 +59,11 @@ def search(db, query: SearchQuery):
                         WHEN v.vehicle_access IS FALSE THEN 'false' ELSE 'unknown' END AS vehicle_access_status,
                    CASE WHEN %s AND v.vehicle_access IS NULL THEN 'needs_confirmation'
                         ELSE 'matched' END AS match_status,
-                   NULL AS cover_photo
+                   (SELECT jsonb_build_object('photo_id',g.photo_id,'caption',g.caption,
+                               'object_key',p.object_key,'object_version',p.object_version)
+                    FROM property.showcase_photos g JOIN property.photos p ON p.id=g.photo_id
+                    WHERE g.showcase_id=v.showcase_id AND p.upload_status='verified'
+                    ORDER BY g.display_order LIMIT 1) AS cover_photo
             FROM property.public_listings v
             LEFT JOIN property.area_units land_unit ON land_unit.code=v.land_area_unit
             LEFT JOIN property.area_units floor_unit ON floor_unit.code=v.floor_area_unit
@@ -75,5 +80,7 @@ def search(db, query: SearchQuery):
     total = rows[0]["search_total"]
     items = [{key: value for key, value in row.items() if key != "search_total"}
              for row in rows if row["listing_id"] is not None]
+    for item in items:
+        item["cover_photo"] = with_url(item["cover_photo"])
     return jsonable_encoder({"items": items, "total": total, "limit": query.limit, "offset": query.offset},
                             custom_encoder={Decimal: str})

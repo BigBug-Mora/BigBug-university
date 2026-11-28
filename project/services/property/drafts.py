@@ -8,6 +8,7 @@ from psycopg.types.json import Jsonb
 
 from .database import owned_listing
 from .models import Draft
+from . import media
 
 
 def revision(db, listing, revision_id):
@@ -23,7 +24,7 @@ def revision(db, listing, revision_id):
         (revision_id,),
     ).fetchall()
     return jsonable_encoder(
-        {"listing_id": listing, "revision": row, "facts": facts}, custom_encoder={Decimal: str}
+        {"listing_id": listing, "revision": row, "facts": facts, "photos": media.revision_photos(db, revision_id)}, custom_encoder={Decimal: str}
     )
 
 
@@ -88,7 +89,7 @@ def save(db, listing, seller, command):
 def write(db, listing, seller, action, parent, number, draft: Draft):
     revision_id = uuid4()
     values = draft.model_dump(
-        exclude={"access_road_width", "access_road_width_approved_for_public"}
+        exclude={"access_road_width", "access_road_width_approved_for_public", "photo_ids"}
     )
     evidence = values.pop("standard_fact_evidence")
     for field, value in values.items():
@@ -193,6 +194,7 @@ def write(db, listing, seller, action, parent, number, draft: Draft):
                       VALUES (%s,%s,'access_road_width',%s,%s,CASE WHEN %s THEN %s ELSE NULL END,CASE WHEN %s THEN now() ELSE NULL END)""",
             (listing, revision_id, version, flag, flag, seller, flag),
         )
+    media.attach(db, listing, revision_id, parent, draft.photo_ids)
     db.execute(
         "UPDATE property.listings SET current_draft_revision_id=%s WHERE id=%s", (revision_id, listing)
     )

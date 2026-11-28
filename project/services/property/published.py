@@ -2,6 +2,7 @@
 
 from fastapi import HTTPException
 from psycopg import sql
+from . import media
 
 # Dedicated revision columns not already supplied by property.public_listings.
 DETAIL_FIELDS = (
@@ -34,12 +35,5 @@ def read(db, listing):
            WHERE rf.listing_id=%s AND rf.revision_id=%s AND rf.approved_for_public
            ORDER BY f.fact_key""", (listing, row["listing_revision_id"]),
     ).fetchall()
-    row["gallery_photos"] = db.execute(
-        """SELECT photo_id,display_order,caption FROM property.showcase_photos
-           WHERE showcase_id=%s ORDER BY display_order""", (row["showcase_id"],),
-    ).fetchall()
-    row["featured_photos"] = db.execute(
-        """SELECT photo_id,feature_order,title,body FROM property.showcase_featured_photos
-           WHERE showcase_id=%s ORDER BY feature_order""", (row["showcase_id"],),
-    ).fetchall()
+    row.update(media.gallery(db, row["showcase_id"]))
     return row
