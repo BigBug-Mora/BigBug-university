@@ -12,8 +12,11 @@ GRANT SELECT, INSERT ON property.listing_revisions,
 GRANT SELECT, INSERT, UPDATE (publication_id) ON property.current_publications TO estateflow_property;
 GRANT SELECT, INSERT, UPDATE (fact_version_id, field_revision_id), DELETE
     ON property.buyer_visible_facts TO estateflow_property;
-GRANT SELECT ON property.public_listings, property.showcase_photos,
+GRANT SELECT ON property.public_listings TO estateflow_property;
+GRANT SELECT, INSERT ON property.revision_photos, property.showcase_photos,
     property.showcase_featured_photos TO estateflow_property;
+GRANT SELECT, INSERT, UPDATE (object_version, content_type, size_bytes, upload_status, verified_at)
+    ON property.photos TO estateflow_property;
 GRANT UPDATE (current_draft_revision_id, current_showcase_id) ON property.listings TO estateflow_property;
 GRANT SELECT, INSERT, UPDATE (encrypted_value, encryption_key_ref, updated_at, retired_at)
     ON property.private_details TO estateflow_property;

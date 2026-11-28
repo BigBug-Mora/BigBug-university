@@ -7,6 +7,7 @@ from . import drafts, publication, search
 from .database import owned_listing, transaction
 from .models import CreateDraft, PublishListing, SaveDraft, SaveShowcase, SearchQuery
 from .private_details import private_routes
+from .photos import photo_routes
 
 
 def listing_routes(require_frontend_actor):
@@ -50,6 +51,7 @@ def listing_routes(require_frontend_actor):
             return publication.publish(db, listing_id, seller.account_id, command)
 
     router.include_router(private_routes(require_frontend_actor))
+    router.include_router(photo_routes(require_frontend_actor))
     return router
 
 
