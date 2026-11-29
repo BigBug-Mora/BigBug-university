@@ -73,11 +73,19 @@ export function Editor({
         ? ["apartment_floor_no"]
         : []),
   ];
+  const [prevRevisionId, setPrevRevisionId] = useState(revision.id);
   const [parent, setParent] = useState(revision.id);
   const [number, setNumber] = useState(revision.revision_no);
   const [basis, setBasis] = useState(String(revision.price_basis ?? ""));
   const [photoIds, setPhotoIds] = useState(attached);
   const [loadedShowcase] = useState(showcase);
+  if (revision.id !== prevRevisionId) {
+    setPrevRevisionId(revision.id);
+    setParent(revision.id);
+    setNumber(revision.revision_no);
+    setBasis(String(revision.price_basis ?? ""));
+    setPhotoIds(attached);
+  }
   const submit = useSubmission();
   const generation = useShowcaseGeneration(listing, account);
   const generationBlocked = !generation.statusKnown || generation.active || !!generation.intent;
@@ -170,7 +178,7 @@ export function Editor({
           });
         }}
       >
-        <fieldset>
+        <fieldset key={`loc:${revision.id}`}>
           <legend>Location and price</legend>
           {field("district")}
           {field("town")}
@@ -187,7 +195,7 @@ export function Editor({
           {basis === "per_unit" && field("price_area_unit", units)}
           {field("price_negotiable", tri)}
         </fieldset>
-        <fieldset>
+        <fieldset key={`meas:${revision.id}`}>
           <legend>Measurements</legend>
           {field("land_area", undefined, true)}
           {field("land_area_unit", units)}
@@ -205,7 +213,7 @@ export function Editor({
           {field("road_qualifier", undefined, false, width?.qualifier)}
           <label className="checkbox-label"><input name="access_road_width_approved_for_public" type="checkbox" defaultChecked={width?.approved_for_public ?? false} />Show access road width on the published page</label>
         </fieldset>
-        <fieldset>
+        <fieldset key={`feat:${revision.id}`}>
           <legend>Property features</legend>
           {counts.map((k) => field(k, undefined, true))}
           {field("construction_status", [

@@ -59,15 +59,26 @@ def decide_chat_fixture(prompt_payload: str, evidence: BuyerListingEvidence,
         }, metrics)
 
     if "truck" in lower or "turn" in lower:
+        entering = "enter" in lower or "entry" in lower
+        key = "truck_gate_entry" if entering else "truck_turning_space"
+        label = "Truck entry through gate" if entering else "Truck turning space inside gate"
+        summary = ("Ask whether a large truck can enter through the gate." if entering
+                   else "Ask whether a large truck can turn inside the gate.")
+        fact = evidence.facts.get(key)
+        if fact and fact.state == "known":
+            return ToolReply({"listing_id": listing, "decision_kind": "answer", "cited_fact_keys": [key]}, metrics)
+        if any(entry.fact_key == key for entry in evidence.catalog):
+            return ToolReply({"listing_id": listing, "decision_kind": "offer_inquiry", "fact_key": key,
+                              "key_status": "existing", "question_summary": summary}, metrics)
         return ToolReply({
             "listing_id": listing, "decision_kind": "offer_inquiry",
-            "fact_key": "truck_turning_space", "key_status": "proposed",
+            "fact_key": key, "key_status": "proposed",
             "proposed_definition": {
-                "display_name": "Truck turning space inside gate",
+                "display_name": label,
                 "value_kind": "boolean",
                 "applicable_property_types": [evidence.property_type],
             },
-            "question_summary": "Ask the seller whether a large truck can turn inside the gate.",
+            "question_summary": summary,
         }, metrics)
 
     return ToolReply({

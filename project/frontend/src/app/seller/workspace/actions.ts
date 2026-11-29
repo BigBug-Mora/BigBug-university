@@ -1,6 +1,13 @@
 "use server";
 
 import { decideDisclosureRequest } from "@/server/disclosures";
+import {
+  declineInquiryGroup,
+  getSellerInquiryProposal,
+  proposeChatAnswer,
+  proposeGroupAnswer,
+  shareInquiryProposal,
+} from "@/server/inquiries";
 import { propertyRequest, listingPhotos, initiatePhoto, verifyPhoto } from "@/server/property";
 import { revalidatePath } from "next/cache";
 import { agentRequest, type ShowcaseJob } from "@/server/agent";
@@ -173,6 +180,71 @@ export async function decideDisclosure(
   if (result.ok) {
     revalidatePath("/seller/workspace");
     revalidatePath(`/seller/workspace/${listing}`);
+  }
+  return result;
+}
+
+export async function prepareInquiryAnswer(
+  listing: string,
+  payload: {
+    action_id: string;
+    text: string;
+    group_id?: string;
+    conversation_id?: string;
+    fact_key?: string;
+  },
+) {
+  const trimmed = typeof payload.text === "string" ? payload.text.trim() : "";
+  if (
+    !id.test(listing) ||
+    !id.test(payload.action_id) ||
+    !trimmed ||
+    [...trimmed].length > 500 ||
+    (payload.group_id && !id.test(payload.group_id)) ||
+    (payload.conversation_id && !id.test(payload.conversation_id)) ||
+    (payload.fact_key && !/^[a-z][a-z0-9_]{1,63}$/.test(payload.fact_key))
+  ) {
+    return invalid;
+  }
+  const result = payload.conversation_id
+    ? await proposeChatAnswer(listing, payload.conversation_id, payload.action_id, trimmed, {
+        groupId: payload.group_id,
+        factKey: payload.fact_key,
+      })
+    : payload.group_id
+      ? await proposeGroupAnswer(listing, payload.group_id, payload.action_id, trimmed)
+      : invalid;
+  if (result.ok && "id" in result.data) {
+    revalidatePath(`/seller/workspace/${listing}`);
+    revalidatePath(`/seller/workspace/${listing}/assist`);
+  }
+  return result;
+}
+
+export async function loadInquiryProposal(listing: string, proposalId: string) {
+  if (!id.test(listing) || !id.test(proposalId)) return invalid;
+  return getSellerInquiryProposal(listing, proposalId);
+}
+
+export async function shareSellerAnswer(listing: string, proposalId: string, actionId: string) {
+  if (!id.test(listing) || !id.test(proposalId) || !id.test(actionId)) return invalid;
+  const result = await shareInquiryProposal(listing, proposalId, actionId);
+  if (result.ok) {
+    revalidatePath("/seller/workspace");
+    revalidatePath(`/seller/workspace/${listing}`);
+    revalidatePath(`/seller/workspace/${listing}/assist`);
+    revalidatePath(`/seller/workspace/${listing}/preview`);
+  }
+  return result;
+}
+
+export async function declineSellerInquiry(listing: string, groupId: string, actionId: string) {
+  if (!id.test(listing) || !id.test(groupId) || !id.test(actionId)) return invalid;
+  const result = await declineInquiryGroup(listing, groupId, actionId);
+  if (result.ok) {
+    revalidatePath("/seller/workspace");
+    revalidatePath(`/seller/workspace/${listing}`);
+    revalidatePath(`/seller/workspace/${listing}/assist`);
   }
   return result;
 }

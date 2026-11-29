@@ -4,7 +4,16 @@ import { callbackUrl, clientId, clientSecret, propertyToken } from "./fixture-se
 
 const provider = "http://127.0.0.1:47121";
 
-export async function propertyCredentials(request: APIRequestContext, identity: "seller" | "buyer") {
+export type StackIdentity = "seller" | "buyer" | "buyer-b" | "buyer-c";
+
+const approvalLinkNames: Record<StackIdentity, string> = {
+  buyer: "Approve sign-in",
+  seller: "Approve as seller",
+  "buyer-b": "Approve as buyer B",
+  "buyer-c": "Approve as buyer C",
+};
+
+export async function propertyCredentials(request: APIRequestContext, identity: StackIdentity) {
   const verifier = randomUUID() + randomUUID();
   const login = await request.get(provider + "/authorize", { params: {
     client_id: clientId, redirect_uri: callbackUrl, scope: "openid", response_type: "code", prompt: "login",
@@ -23,11 +32,11 @@ export async function propertyCredentials(request: APIRequestContext, identity: 
   return { Authorization: "Bearer " + (await token.json()).access_token, "X-EstateFlow-Service-Token": propertyToken };
 }
 
-export async function signInAs(page: Page, destination: string, identity: "seller" | "buyer") {
+export async function signInAs(page: Page, destination: string, identity: StackIdentity) {
   await page.goto(destination);
   await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
   expect(new URL(page.url()).searchParams.get("returnTo")).toBe(destination);
   await page.getByRole("button", { name: "Sign in with Cognito" }).click();
-  await page.getByRole("link", { name: identity === "seller" ? "Approve as seller" : "Approve sign-in" }).click();
+  await page.getByRole("link", { name: approvalLinkNames[identity] }).click();
   await expect(page).toHaveURL(destination);
 }

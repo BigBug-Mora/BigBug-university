@@ -61,9 +61,12 @@ class BuyerChatTests(AgentCase):
             ],
         }
         self.history_messages = []
+        self.current_answers = {}
         self.claim_state = "claimed"
         self.completed_replay = None
         self.engagement_posts = []
+        self.saved_offer = None
+        self.confirmation_results = []
         self.decide = Mock(return_value=ToolReply({
             "listing_id": str(self.listing),
             "decision_kind": "answer",
@@ -73,6 +76,15 @@ class BuyerChatTests(AgentCase):
 
         def serve(request):
             path = request.url.path
+            offer_path = f"/conversations/{self.conv_id}/inquiry-offers/{self.reply_msg_id}"
+            if path == offer_path:
+                self.calls.append(request)
+                if self.saved_offer is None or request.headers["authorization"] != "Bearer owner":
+                    return httpx.Response(404)
+                return httpx.Response(200, json=self.saved_offer)
+            if path == offer_path + "/confirm":
+                self.engagement_posts.append(("confirm", json.loads(request.content)))
+                return httpx.Response(200, json=self.confirmation_results.pop(0))
             if path == BUYER_EVIDENCE_PATH.format(listing_id=self.listing):
                 self.calls.append(request)
                 if self.evidence_status != 200:
@@ -115,6 +127,7 @@ class BuyerChatTests(AgentCase):
                                      "reply_actions": None, "created_at": "2026-11-29T00:00:00Z"},
                     "reply_message": None,
                     "recent_messages": self.history_messages,
+                    "current_answers": self.current_answers,
                 })
             if path == f"/conversations/{self.conv_id}/turns/{self.turn_id}/complete":
                 body = json.loads(request.content)
@@ -157,6 +170,46 @@ class BuyerChatTests(AgentCase):
             "client_action_id": str(action_id or uuid4()),
             "message": message,
         }, headers=self.headers if headers is None else headers)
+
+    def test_confirm_saved_offer_rechecks_catalog_after_concurrent_registration(self):
+        path = f"/buyer/chats/{self.conv_id}/inquiry-offers/{self.reply_msg_id}/confirm"
+        request = {"action_id": str(uuid4())}
+        registered = "truck_turning_space"
+        offer_key = "turn_large_truck_behind_gate"
+        self.saved_offer = {"listing_id": str(self.listing), "offer": {
+            "action_kind": "offer_inquiry", "fact_key": offer_key, "key_status": "proposed",
+            "question_summary": "Can a large truck turn inside the gate?",
+            "proposed_definition": {"display_name": "Large truck turning space", "value_kind": "boolean",
+                                    "applicable_property_types": ["house"]},
+        }}
+        confirmation = {"outcome": "confirmed", "inquiry_id": str(uuid4()), "status": "pending"}
+        self.confirmation_results = [{"outcome": "catalog_changed"}, confirmation]
+
+        def resolve(_payload, evidence, _history, _question):
+            has_match = any(entry.fact_key == registered for entry in evidence.catalog)
+            if not has_match:
+                self.evidence["catalog"].append({"fact_key": registered, "display_name": "Truck turning space",
+                                                 "storage_kind": "versioned", "value_kind": "boolean"})
+            return ToolReply({"listing_id": str(self.listing), "decision_kind": "offer_inquiry",
+                              "key_status": "existing" if has_match else "proposed",
+                              "fact_key": registered if has_match else offer_key}, RunMetrics("fixture", 1, 1, 1))
+
+        self.decide.side_effect = resolve
+        response = self.client.post(path, json=request, headers=self.headers)
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json(), confirmation)
+        self.assertEqual(self.decide.call_count, 2)
+        first, second = [body for kind, body in self.engagement_posts if kind == "confirm"]
+        self.assertEqual(first["resolution"]["fact_key"], offer_key)
+        self.assertEqual(second["resolution"]["fact_key"], registered)
+        self.assertIn(registered, second["resolution"]["catalog_keys"])
+        self.assertEqual(first["action_id"], second["action_id"])
+
+        self.saved_offer["inquiry"] = {"inquiry_id": confirmation["inquiry_id"], "status": "pending"}
+        self.confirmation_results = [confirmation]
+        self.assertEqual(self.client.post(path, json=request, headers=self.headers).json(), confirmation)
+        self.assertEqual(self.decide.call_count, 2)
+        self.assertIsNone(self.engagement_posts[-1][1]["resolution"])
 
     def test_open_chat_and_followup_uses_fresh_evidence_and_redacts_secrets(self):
         opened = self.client.post("/buyer/chats", json={"listing_id": str(self.listing)}, headers=self.headers)
@@ -295,3 +348,54 @@ class BuyerChatTests(AgentCase):
         recovered = self._turn("Is there water?", action_id=action)
         self.assertEqual(recovered.status_code, 200, recovered.text)
         self.assertEqual(redact_sensitive("Bearer abc.def.ghi sk-ant-12345"), "[REDACTED] [REDACTED]")
+
+    def test_current_approved_wording_displays_only_when_matching_property_evidence(self):
+        self.evidence["facts"]["access_road_width"] = {
+            "fact_key": "access_road_width",
+            "display_name": "Access road width",
+            "value_kind": "number",
+            "storage_kind": "versioned",
+            "state": "known",
+            "value": "15",
+            "unit": "ft",
+            "approximate": True,
+            "source_kind": "seller",
+            "qualifier": "near the gate",
+        }
+        self.current_answers = {
+            "access_road_width": {
+                "fact_key": "access_road_width",
+                "answer_id": str(uuid4()),
+                "applied_revision_id": str(uuid4()),
+                "fact_version_id": str(uuid4()),
+                "wording": "About 15 feet, near the gate",
+                "evidence": {
+                    "value": "15",
+                    "unit": "ft",
+                    "approximate": True,
+                    "qualifier": "near the gate",
+                    "certainty": None,
+                    "source_kind": "seller",
+                },
+                "shared_at": "2026-11-29T00:00:00Z",
+            }
+        }
+        self.decide.return_value = ToolReply({
+            "listing_id": str(self.listing),
+            "decision_kind": "answer",
+            "cited_fact_keys": ["access_road_width"],
+        }, RunMetrics("claude-haiku-5-5", 100, 20, 10))
+
+        matched = self._turn("How wide is the access road?")
+        self.assertEqual(matched.status_code, 200, matched.text)
+        self.assertIn("Seller answer: About 15 feet, near the gate", matched.json()["reply_message"]["body"])
+
+        # After a later publish changes Property's value to 13 ft, stale current_answers wording is suppressed.
+        self.evidence["facts"]["access_road_width"]["value"] = "13"
+        self.evidence["facts"]["access_road_width"]["approximate"] = False
+        self.evidence["facts"]["access_road_width"]["qualifier"] = None
+        superseded = self._turn("How wide is the access road now?")
+        self.assertEqual(superseded.status_code, 200, superseded.text)
+        body = superseded.json()["reply_message"]["body"]
+        self.assertIn("Access road width: 13 ft", body)
+        self.assertNotIn("About 15 feet, near the gate", body)

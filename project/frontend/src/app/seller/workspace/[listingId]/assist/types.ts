@@ -21,6 +21,7 @@ export type ChatMessage = {
   body: string;
   client_action_id: string | null;
   proposal: Proposal | null;
+  answer_proposal_id?: string | null;
 };
 
 export type History = {

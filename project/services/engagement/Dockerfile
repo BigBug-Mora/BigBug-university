@@ -8,6 +8,7 @@ RUN python -m pip install --no-cache-dir -r project/services/engagement/requirem
 
 COPY shared/cognito.py shared/service_auth.py shared/inspection_context.py project/shared/
 COPY shared/seller_chat.py shared/seller_proposals.py project/shared/
+COPY shared/inquiries.py shared/inquiry_answers.py project/shared/
 COPY services/engagement/*.py project/services/engagement/
 
 USER 10001:10001

@@ -6,10 +6,12 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
 from project.shared.cognito import CognitoVerifier
+from project.shared.inquiries import ConfirmInquiry
 from project.shared.service_auth import ServiceAuthenticator
 from .anthropic_messages import AnthropicMessages, DEFAULT_MODEL
 from .clients import Authentication, Services
 from .buyer_chat import ChatTurnRequest, OpenChatRequest, chat_with, open_buyer_chat, submit_buyer_turn
+from .buyer_inquiries import confirm_buyer_inquiry
 from .buyer_search import BuyerSearchRequest, buyer_search, interpret_with
 from .chat_fixture import decide_chat_fixture
 from .config import Settings
@@ -17,6 +19,7 @@ from .db import transaction
 from .models import SubmitJob
 from .search_fixture import interpret_fixture
 from .seller_chat import seller_routes
+from .seller_inquiry_answers import inquiry_review_routes
 from .seller_workflow import configured_reply
 from . import jobs
 
@@ -55,6 +58,7 @@ def build_app(settings, authentication, services, interpret_search=None, decide_
         return authentication.require(request)
 
     app.include_router(seller_routes(require, services, seller_reply))
+    app.include_router(inquiry_review_routes(require, services))
 
     @app.post("/buyer/search")
     def search(command: BuyerSearchRequest, actor=Depends(require)):
@@ -67,6 +71,10 @@ def build_app(settings, authentication, services, interpret_search=None, decide_
     @app.post("/buyer/chats/{conversation_id}/turns")
     def chat_turn(conversation_id: UUID, command: ChatTurnRequest, actor=Depends(require)):
         return submit_buyer_turn(settings, services, decide_chat, actor, conversation_id, command)
+
+    @app.post("/buyer/chats/{conversation_id}/inquiry-offers/{offer_id}/confirm")
+    def confirm_inquiry(conversation_id: UUID, offer_id: UUID, command: ConfirmInquiry, actor=Depends(require)):
+        return confirm_buyer_inquiry(services, decide_chat, actor, conversation_id, offer_id, command)
 
     @app.post("/jobs", status_code=202)
     def submit(command: SubmitJob, actor=Depends(require)):

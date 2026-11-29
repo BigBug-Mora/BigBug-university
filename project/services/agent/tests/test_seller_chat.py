@@ -35,9 +35,19 @@ class SellerChatFixture(unittest.TestCase):
         self.admin = self.enterContext(psycopg.connect(os.environ["ESTATEFLOW_TEST_MIGRATOR_DATABASE_URL"], autocommit=True))
         verifier = CognitoVerifier(self.identity.issuer, CLIENT_ID, allow_insecure_http=True)
         accounts = AccountStore(url)
+
+        class InquiryProperty:
+            def seller_listings(inner, bearer):
+                response = self.property.get("/internal/disclosures/seller-listings", headers={
+                    "Authorization": bearer, SERVICE_TOKEN_HEADER: "engagement-property",
+                })
+                self.assertEqual(response.status_code, 200, response.text)
+                return response.json()["listings"]
+
         self.engagement = self.enterContext(TestClient(engagement_app(
-            accounts, verifier, ServiceAuthenticator({"agent": "from-agent", "property": "from-property"}),
-            {"agent", "property"}, SellerChatStore(url),
+            accounts, verifier, ServiceAuthenticator({"agent": "from-agent", "property": "from-property",
+                                                       "frontend": "front-engagement"}),
+            {"agent", "property"}, SellerChatStore(url), inquiry_property=InquiryProperty(),
         )))
 
         class Resolver:
@@ -45,7 +55,8 @@ class SellerChatFixture(unittest.TestCase):
                 return accounts.resolve(verifier.verify_bearer(bearer))
 
         self.property = self.enterContext(TestClient(property_app(ActorAuthentication(
-            verifier, ServiceAuthenticator({"frontend": "front-property", "agent": "agent-property"}), Resolver(),
+            verifier, ServiceAuthenticator({"frontend": "front-property", "agent": "agent-property",
+                                            "engagement": "engagement-property"}), Resolver(),
         ))))
         self.drop_finish = False
         self.drop_apply = False
@@ -115,6 +126,100 @@ class SellerChatFixture(unittest.TestCase):
 
 
 class SellerChatTests(SellerChatFixture):
+
+    def test_inquiry_inbox_and_answer_review_through_service_boundaries(self):
+        conversation = self.open_chat()
+        seller, = self.admin.execute(
+            "SELECT participant_account_id FROM engagement.conversations WHERE id=%s", (conversation,),
+        ).fetchone()
+        buyer_account = self.engagement.post("/internal/accounts/resolve", headers={
+            "Authorization": self.other, SERVICE_TOKEN_HEADER: "from-agent",
+        }).json()["account_id"]
+        buyer_chat, road, parking = uuid4(), uuid4(), uuid4()
+        self.admin.execute("""INSERT INTO engagement.conversations
+                            (id, listing_id, participant_account_id, chat_kind)
+                            VALUES (%s,%s,%s,'buyer_property')""", (buyer_chat, self.listing, buyer_account))
+        for group, fact, question in (
+            (road, "access_road_width", "How wide is the access road?"),
+            (parking, "covered_parking_spaces", "How many parking spaces are covered?"),
+        ):
+            self.admin.execute("INSERT INTO engagement.inquiry_groups (id, listing_id, fact_key) VALUES (%s,%s,%s)",
+                               (group, self.listing, fact))
+            self.admin.execute("""INSERT INTO engagement.inquiries
+                                (id, listing_id, group_id, buyer_conversation_id, confirmation_action_id, original_question)
+                                VALUES (%s,%s,%s,%s,%s,%s)""",
+                               (uuid4(), self.listing, group, buyer_chat, uuid4(), question))
+        inbox = "/internal/seller-inquiries"
+        frontend = {"Authorization": self.owner, SERVICE_TOKEN_HEADER: "front-engagement"}
+        owned = self.engagement.get(inbox, headers=frontend).json()
+        self.assertEqual({row["id"] for row in owned}, {str(road), str(parking)})
+        self.assertTrue(all(row["request_count"] == 1 and "buyer_conversation_id" not in row for row in owned))
+        self.assertEqual(self.engagement.get(inbox, headers=frontend | {"Authorization": self.other}).json(), [])
+        self.assertEqual(self.engagement.get(inbox, params={"listing_id": self.listing}, headers=frontend | {
+            "Authorization": self.other,
+        }).status_code, 404)
+
+        chat_path = f"{self.base}/{conversation}/answer-proposals"
+        parking_path = f"/listings/{self.listing}/inquiry-groups/{parking}/answer-proposals"
+        wrong_road = self.agent.post(chat_path, headers=self.headers, json={
+            "action_id": str(uuid4()), "group_id": str(road), "text": "The main road is 15 feet wide.",
+        })
+        self.assertIn("access road or the main road", wrong_road.json()["clarification"])
+        negated_width = self.agent.post(chat_path, headers=self.headers, json={
+            "action_id": str(uuid4()), "group_id": str(road), "text": "The access road is not 15 feet wide.",
+        })
+        self.assertIn("clarification", negated_width.json())
+        yes = self.agent.post(parking_path, headers=self.headers, json={"action_id": str(uuid4()), "text": "Yes"})
+        self.assertIn("count", yes.json()["clarification"])
+        request = {"action_id": str(uuid4()), "group_id": str(road), "text": "About 15 feet, near the gate"}
+        result = self.agent.post(chat_path, headers=self.headers, json=request)
+        self.assertEqual(result.status_code, 200, result.text)
+        proposal = result.json()
+        self.assertEqual(proposal["wording"], request["text"])
+        self.assertEqual(proposal["evidence"], {
+            "value": "15", "unit": "ft", "approximate": True, "qualifier": "near the gate",
+            "certainty": None, "source_kind": "seller",
+        })
+        self.assertEqual(self.agent.post(chat_path, headers=self.headers, json=request).json(), proposal)
+        self.assertEqual(self.agent.post(chat_path, headers=self.headers, json=request | {
+            "text": "About 16 feet",
+        }).status_code, 409)
+        self.assertEqual(self.agent.get(f"{self.base}/{conversation}", headers=self.headers).json()["messages"][-1]
+                         ["answer_proposal_id"], proposal["id"])
+        self.assertEqual(self.engagement.get(f"{inbox}/{self.listing}/proposals/{proposal['id']}",
+                                             headers=frontend).json(), proposal)
+        self.assertEqual(self.engagement.get(f"{inbox}/{self.listing}/groups/{road}",
+                                             headers=frontend).json()["latest_proposal_id"], proposal["id"])
+        draft_before, = self.admin.execute("SELECT current_draft_revision_id FROM property.listings WHERE id=%s",
+                                           (self.listing,)).fetchone()
+        self.assertEqual(str(draft_before), self.revision)
+        self.assertEqual(self.admin.execute("SELECT count(*) FROM property.buyer_visible_facts WHERE listing_id=%s",
+                                            (self.listing,)).fetchone()[0], 0)
+        self.assertEqual(self.admin.execute("SELECT status FROM engagement.inquiry_groups WHERE id=%s",
+                                            (road,)).fetchone()[0], "pending")
+        state = self.admin.execute("SELECT source_account_id, unit, approximate FROM property.fact_versions WHERE id=%s",
+                                   (proposal["fact_version_id"],)).fetchone()
+        self.assertEqual(state, (seller, "ft", True))
+
+        count = self.agent.post(parking_path, headers=self.headers, json={
+            "action_id": str(uuid4()), "text": "two covered spaces",
+        })
+        self.assertEqual(count.status_code, 200, count.text)
+        self.assertEqual(count.json()["evidence"]["value"], 2)
+        self.assertIsNone(count.json()["fact_version_id"])
+        correction = self.agent.post(chat_path, headers=self.headers, json={
+            "action_id": str(uuid4()), "fact_key": "access_road_width", "text": "16 metres",
+        })
+        self.assertEqual(correction.status_code, 200, correction.text)
+        self.assertIsNone(correction.json()["group_id"])
+        self.assertNotEqual(correction.json()["fact_version_id"], proposal["fact_version_id"])
+        invalid = self.engagement.post(f"{inbox}/{self.listing}/proposals", headers={
+            "Authorization": self.owner, SERVICE_TOKEN_HEADER: "from-agent",
+        }, json={
+            "action_id": str(uuid4()), "group_id": str(road), "reviewed_revision_id": self.revision,
+            "fact_key": "access_road_width", "wording": "15 acres", "evidence": {"value": "15", "unit": "acre"},
+        })
+        self.assertEqual(invalid.status_code, 422, invalid.text)
 
     def test_lost_completion_response_replays_and_history_is_paginated(self):
         with ThreadPoolExecutor(max_workers=2) as pool:

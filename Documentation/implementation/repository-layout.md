@@ -48,6 +48,9 @@ Documentation/                 Team design references
     phase-12/
       phase12.md
       phase12.1.md ... phase12.4.md
+    phase-13/
+      phase13.md
+      phase13.1.md ... phase13.4.md
     phase-14/
       phase14.md
       phase14.1.md ... phase14.4.md
@@ -102,7 +105,7 @@ Keep Agent API, dispatcher, and worker entry points in separate modules inside t
 
 - Give each file a purpose you can describe in a sentence. Split a growing module along responsibilities such as HTTP input, publication rules, and database reads. Keep related code together while the responsibility is small.
 - Keep service code and tests under its own folder. Within Property, for example, put publication and photos in separate modules when each has enough behavior to justify it.
-- Put genuinely reused middleware, configuration helpers, or client primitives in `project/shared/`. Keep domain rules and models with their owning service. Agents use the owning API. For **Share answer**, implement the documented exception as a narrow Property-owned operation on the same database connection as Engagement. [Database ownership and transaction rules](../mvp/database/contracts.md)
+- Put genuinely reused middleware, configuration helpers, or client primitives in `project/shared/`. Keep domain rules and models with their owning service. Agents use the owning API. Inquiry confirmation and **Share answer** use narrow Property-owned operations on the same database connection as Engagement. [Database ownership and transaction rules](../mvp/database/contracts.md)
 - Maintain one ordered migration history in `project/migrations/` for shared PostgreSQL. Let the owning service review changes to its schema. Use a migration identity and separate runtime permissions. Apply shared-environment migrations explicitly. [Database schema](../mvp/database/schema.md) · [CI migration policy](../mvp/ci/cd/ci.md)
 - Keep disposable fixtures and cross-service tests under `project/tests/`. Store the committed workflow in `.github/workflows/`. Keep AWS configuration in `infra/aws/` and human-run setup and deployment steps in `infra/runbooks/`. [Development and deployment](../mvp/teach-stack/tech-stack.md)
 

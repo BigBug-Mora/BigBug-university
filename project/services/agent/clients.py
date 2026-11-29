@@ -5,9 +5,10 @@ from urllib.parse import urlencode, urlsplit
 from uuid import UUID
 import httpx2 as httpx
 from fastapi import HTTPException
-from pydantic import ValidationError
+from pydantic import TypeAdapter, ValidationError
 from project.shared.chat_evidence import BUYER_EVIDENCE_PATH, BuyerListingEvidence
 from project.shared.cognito import InvalidAccessToken, VerificationUnavailable
+from project.shared.inquiries import InquiryConfirmationState, InquiryConfirmed, SavedInquiryOffer
 from project.shared.service_auth import SERVICE_TOKEN_HEADER
 from project.shared.seller_chat import PREPARATION_PATH, Preparation
 from project.shared.seller_proposals import APPLY_PROPOSAL_PATH, VALIDATE_PROPOSAL_PATH, AppliedProposal
@@ -42,9 +43,10 @@ class Services:
                         raise HTTPException(response.status_code, "Resource unavailable")
                     if response.status_code == 409 and (
                             forward_conflict or "/seller-chat" in path
-                            or "/seller-preparation/proposals/" in path):
+                            or "/seller-preparation/proposals/" in path or path.startswith("/internal/seller-inquiries/")):
                         raise HTTPException(409, "Chat action conflicts with current state")
-                    if response.status_code == 422 and "/seller-preparation/proposals/" in path:
+                    if response.status_code == 422 and ("/seller-preparation/proposals/" in path
+                                                        or path.startswith("/internal/seller-inquiries/")):
                         raise HTTPException(422, "Check the proposed facts")
                     encoding = response.headers.get("Content-Encoding", "identity").lower()
                     if response.status_code != 200 or encoding != "identity":
@@ -78,6 +80,14 @@ class Services:
         if context.listing_id != listing_id:
             raise HTTPException(503, "Service unavailable")
         return context
+
+    def inquiry_review(self, actor, path, model, *, command=None):
+        payload = self.call(self.engagement, path, actor.authorization, self.engagement_token,
+                            "POST" if command is not None else "GET",
+                            body=command.model_dump(mode="json") if command is not None else None)
+        if payload is None and "/actions/" in path:
+            return None
+        return parse_response(model, payload)
 
     def validate_proposal(self, actor, listing_id, proposal):
         path = VALIDATE_PROPOSAL_PATH.format(listing_id=listing_id)
@@ -124,6 +134,20 @@ class Services:
         if not isinstance(result, dict) or "conversation" not in result:
             raise HTTPException(503, "Conversation unavailable")
         return result
+
+    def saved_inquiry_offer(self, actor, conversation_id, offer_id):
+        path = f"/conversations/{conversation_id}/inquiry-offers/{offer_id}"
+        payload = self.call(self.engagement, path, actor.authorization, self.engagement_token)
+        return parse_response(SavedInquiryOffer, payload)
+
+    def confirm_inquiry(self, actor, conversation_id, offer_id, command):
+        path = f"/conversations/{conversation_id}/inquiry-offers/{offer_id}/confirm"
+        payload = self.call(self.engagement, path, actor.authorization, self.engagement_token, "POST",
+                            body=command.model_dump(mode="json"), forward_conflict=True)
+        try:
+            return TypeAdapter(InquiryConfirmed | InquiryConfirmationState).validate_python(payload)
+        except ValidationError:
+            raise HTTPException(503, "Inquiry confirmation unavailable") from None
 
     def claim_buyer_turn(self, actor, conversation_id: UUID, *, listing_id: UUID,
                          client_action_id: UUID, user_text: str) -> dict:

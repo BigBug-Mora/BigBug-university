@@ -30,6 +30,29 @@ export type DisclosureNotice = {
   decision_id: string | null;
 };
 
+export type InquiryProgress = {
+  inquiry_id: string;
+  status: "pending" | "answered" | "declined";
+};
+
+export type InquiryDelivery = {
+  inquiry_id: string;
+  group_id: string;
+  resolution_id: string;
+  fact_key: string;
+  display_name: string;
+  original_question: string;
+  outcome: "answered" | "declined";
+  answer_id: string | null;
+  applied_revision_id: string | null;
+  wording: string | null;
+  resolved_at: string;
+};
+
+export type ConfirmInquiryResponse =
+  | { outcome: "confirmed"; inquiry_id: string; status: "pending" | "answered" | "declined" }
+  | { outcome: "available" };
+
 export type ChatMessage = {
   id: string;
   conversation_id: string;
@@ -40,6 +63,8 @@ export type ChatMessage = {
   body: string | null;
   reply_actions: ChatReplyActions | null;
   disclosure_notice?: DisclosureNotice | null;
+  inquiry?: InquiryProgress | null;
+  inquiry_delivery?: InquiryDelivery | null;
   created_at: string;
 };
 
@@ -110,6 +135,8 @@ async function callBackend<T>(
     if (response.ok) {
       return { ok: true, data: (await response.json()) as T };
     }
+    const payload = await response.json().catch(() => null);
+    const detail = typeof payload?.detail === "string" && payload.detail.trim() ? payload.detail : null;
     const messages: Record<number, string> = {
       401: "Your session expired. Sign in again to continue.",
       403: "Access denied.",
@@ -120,7 +147,7 @@ async function callBackend<T>(
     return {
       ok: false,
       status: response.status,
-      message: messages[response.status] ?? "Property Chat is temporarily unavailable. Retry to continue.",
+      message: detail ?? messages[response.status] ?? "Property Chat is temporarily unavailable. Retry to continue.",
     };
   } catch {
     return {
@@ -166,6 +193,25 @@ export async function submitBuyerChatTurn(
     `/buyer/chats/${conversationId}/turns`,
     "POST",
     { listing_id: listingId, client_action_id: clientActionId, message },
+    25000,
+  );
+}
+
+export async function confirmBuyerInquiry(
+  conversationId: string,
+  offerId: string,
+  actionId: string,
+): Promise<ChatResult<ConfirmInquiryResponse>> {
+  if (!buyerSearchEnabled()) {
+    return { ok: false, status: 503, message: "Property Chat is not configured in this environment." };
+  }
+  const { origin, serviceToken } = agentSettings();
+  return callBackend(
+    origin,
+    serviceToken,
+    `/buyer/chats/${conversationId}/inquiry-offers/${offerId}/confirm`,
+    "POST",
+    { action_id: actionId },
     25000,
   );
 }

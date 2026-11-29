@@ -3,6 +3,7 @@ import { endSession } from "@/app/actions";
 import { protectedAccount } from "@/server/session";
 import { sellerWorkspace } from "@/server/destinations";
 import { listSellerDisclosures } from "@/server/disclosures";
+import { listSellerInquiryInbox } from "@/server/inquiries";
 import { propertyRequest } from "@/server/property";
 import { Create } from "./create";
 
@@ -27,12 +28,16 @@ export default async function SellerPage() {
           : "Service temporarily unavailable"}
       </h1>
     );
-  const [result, inbox] = await Promise.all([
+  const [result, inbox, inquiryInbox] = await Promise.all([
     propertyRequest<Listing[]>(""),
     listSellerDisclosures(),
+    listSellerInquiryInbox(),
   ]);
   const listingById = new Map(
     (inbox.ok ? inbox.data.listings : []).map((item) => [item.listing_id, item]),
+  );
+  const draftById = new Map(
+    (result.ok ? result.data : []).map((item) => [item.id, item]),
   );
   return (
     <div className="workspace">
@@ -63,6 +68,37 @@ export default async function SellerPage() {
           </ul>
         ) : (
           <p>You have no saved drafts.</p>
+        )}
+      </section>
+      <section aria-label="Ordinary buyer inquiries">
+        <h2>Ordinary buyer inquiries</h2>
+        {!inquiryInbox.ok ? (
+          <p role="alert">{inquiryInbox.message}</p>
+        ) : inquiryInbox.data.length ? (
+          <ul>
+            {inquiryInbox.data.map((group) => {
+              const info = listingById.get(group.listing_id);
+              const draft = draftById.get(group.listing_id);
+              const labelText =
+                info?.headline ??
+                `${draft?.property_type ?? info?.property_type ?? "Listing"} · ${draft?.town ?? info?.town ?? draft?.district ?? info?.district ?? group.listing_id}`;
+              return (
+                <li
+                  key={group.id}
+                  data-testid="seller-inbox-inquiry-item"
+                  data-group-id={group.id}
+                  data-fact-key={group.fact_key}
+                >
+                  <Link href={`${sellerWorkspace}/${group.listing_id}#inquiries`}>
+                    {labelText} · {group.display_name} · {group.question} ({group.request_count}{" "}
+                    {group.request_count === 1 ? "request" : "requests"})
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p>No pending ordinary buyer inquiries.</p>
         )}
       </section>
       <section aria-label="Private disclosure requests">

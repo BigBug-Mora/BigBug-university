@@ -45,6 +45,15 @@ class ConversationTests(unittest.TestCase):
 
     def _cleanup(self):
         with psycopg.connect(self.owner_url) as db:
+            db.execute("DELETE FROM engagement.inquiries WHERE listing_id = %s", (self.listing,))
+            db.execute("DELETE FROM engagement.inquiry_groups WHERE listing_id = %s", (self.listing,))
+            for table in ("buyer_visible_facts", "current_publications", "publications", "showcase_revisions",
+                          "listing_revisions"):
+                db.execute(f"DELETE FROM property.{table} WHERE listing_id = %s", (self.listing,))
+            db.execute("DELETE FROM property.listings WHERE id = %s", (self.listing,))
+            if keys := getattr(self, "registered_keys", None):
+                db.execute("DELETE FROM property.fact_applicability WHERE fact_key = ANY(%s)", (keys,))
+                db.execute("DELETE FROM property.fact_definitions WHERE fact_key = ANY(%s)", (keys,))
             ids = [row[0] for row in db.execute(
                 "SELECT id FROM account.accounts WHERE cognito_subject IN (%s, %s)",
                 (self.buyer_sub, self.other_sub),
@@ -67,6 +76,186 @@ class ConversationTests(unittest.TestCase):
         return self.client.post("/conversations/buyer-property",
                                 json={"listing_id": str(listing_id or self.listing)},
                                 headers=self._headers(token, caller))
+
+    def _publish_inquiry_listing(self):
+        self.seller = self.client.post("/internal/accounts/resolve", headers=self._headers()).json()["account_id"]
+        self.revision = uuid4()
+        showcase, publication = uuid4(), uuid4()
+        with psycopg.connect(self.owner_url) as db:
+            db.execute("""INSERT INTO property.listings (id, seller_account_id, create_action_id)
+                          VALUES (%s, %s, gen_random_uuid())""", (self.listing, self.seller))
+            db.execute("""INSERT INTO property.listing_revisions
+                          (id, listing_id, revision_no, edit_action_id, created_by_account_id, property_type, parking_spaces)
+                          VALUES (%s, %s, 1, gen_random_uuid(), %s, 'house', 2)""",
+                       (self.revision, self.listing, self.seller))
+            db.execute("""INSERT INTO property.showcase_revisions
+                          (id, listing_id, source_revision_id, action_id, headline, description)
+                          VALUES (%s, %s, %s, gen_random_uuid(), 'Fixture house', 'Fictional inquiry listing')""",
+                       (showcase, self.listing, self.revision))
+            db.execute("""INSERT INTO property.publications
+                          (id, listing_id, listing_revision_id, showcase_id, published_by, action_id)
+                          VALUES (%s, %s, %s, %s, %s, gen_random_uuid())""",
+                       (publication, self.listing, self.revision, showcase, self.seller))
+            db.execute("INSERT INTO property.current_publications VALUES (%s, %s)", (self.listing, publication))
+
+    def _save_offer(self, conversation, question, actions, token=None, listing_id=None):
+        listing_id = str(listing_id or self.listing)
+        claim = self.client.post(f"/conversations/{conversation}/turns/claim", headers=self._headers(token), json={
+            "listing_id": listing_id, "client_action_id": str(uuid4()), "user_text": question,
+        })
+        self.assertEqual(claim.status_code, 200, claim.text)
+        turn = claim.json()
+        complete = self.client.post(f"/conversations/{conversation}/turns/{turn['turn']['id']}/complete",
+                                    headers=self._headers(token), json={
+            "listing_id": listing_id, "claim_token": turn["claim_token"],
+            "reply_body": "Would you like me to request this detail?", "reply_actions": actions,
+        })
+        self.assertEqual(complete.status_code, 200, complete.text)
+        return complete.json()["reply_message"]["id"]
+
+    def _confirm_offer(self, conversation, offer, token=None, action_id=None, resolution=None, caller=AGENT):
+        return self.client.post(f"/conversations/{conversation}/inquiry-offers/{offer}/confirm",
+                                headers=self._headers(token, caller),
+                                json={"action_id": str(action_id or uuid4()), "resolution": resolution})
+
+    def _inquiry_groups(self):
+        with psycopg.connect(self.owner_url) as db:
+            return db.execute("""SELECT g.fact_key, g.status, count(i.id)
+                                 FROM engagement.inquiry_groups g JOIN engagement.inquiries i ON i.group_id = g.id
+                                 WHERE g.listing_id = %s GROUP BY g.id ORDER BY g.fact_key, g.status""",
+                              (self.listing,)).fetchall()
+
+    def _catalog(self):
+        with psycopg.connect(self.owner_url) as db:
+            rows = db.execute("SELECT fact_key FROM property.fact_applicability WHERE property_type = 'house'")
+            return sorted(row[0] for row in rows)
+
+    def test_confirmation_groups_concurrent_buyers_and_recovers_status_in_history(self):
+        self._publish_inquiry_listing()
+        buyer = self._open().json()["id"]
+        other = self._open(token=self.other_token).json()["id"]
+        covered = {"action_kind": "offer_inquiry", "key_status": "existing", "fact_key": "covered_parking_spaces"}
+        first = self._save_offer(buyer, "How many places are under a roof?", {
+            **covered, "question_summary": "Ask for the number of covered parking spaces.",
+        })
+        second = self._save_offer(other, "Does parking have covered spots?", {
+            **covered, "question_summary": "Ask the seller how many spaces are covered.",
+        }, self.other_token)
+        self.assertEqual(self._inquiry_groups(), [])
+        self.assertEqual(self._confirm_offer(buyer, first, token=self.other_token).status_code, 404)
+        self.assertEqual(self._confirm_offer(buyer, second).status_code, 404)
+        self.assertEqual(self._confirm_offer(buyer, first, caller=FRONTEND).status_code, 403)
+        action = uuid4()
+        barrier = Barrier(2, timeout=10)
+
+        def confirm(conversation, offer, token):
+            barrier.wait()
+            response = self._confirm_offer(conversation, offer, token, action_id=action)
+            self.assertEqual(response.status_code, 200, response.text)
+            return response.json()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            one = pool.submit(confirm, buyer, first, self.buyer_token)
+            two = pool.submit(confirm, other, second, self.other_token)
+            first_result, second_result = one.result(), two.result()
+        self.assertNotEqual(first_result["inquiry_id"], second_result["inquiry_id"])
+        self.assertEqual(self._inquiry_groups(), [("covered_parking_spaces", "pending", 2)])
+        self.assertEqual(self._confirm_offer(buyer, first, action_id=action).json(), first_result)
+        self.assertEqual(self._confirm_offer(buyer, first).json(), first_result)
+        history = self.client.get(f"/conversations/{buyer}", headers=self._headers(caller=FRONTEND))
+        self.assertEqual(history.json()["messages"][-1]["inquiry"], {
+            "inquiry_id": first_result["inquiry_id"], "status": "pending",
+        })
+
+        fresh = self._save_offer(buyer, "Covered parking?", {**covered, "question_summary": "Ask for covered spaces."})
+        self.assertEqual(self._confirm_offer(buyer, fresh, action_id=action).status_code, 409)
+        with psycopg.connect(self.owner_url) as db:
+            db.execute("UPDATE engagement.inquiry_groups SET status = 'declined' WHERE listing_id = %s", (self.listing,))
+        self.assertEqual(self._confirm_offer(buyer, first, action_id=action).json()["status"], "declined")
+        self.assertEqual(self._confirm_offer(buyer, fresh).status_code, 200)
+        self.assertEqual(self._inquiry_groups(), [("covered_parking_spaces", "declined", 2),
+                                                  ("covered_parking_spaces", "pending", 1)])
+
+    def test_confirmation_checks_current_evidence_and_rejects_private_or_unpublished_offers(self):
+        self._publish_inquiry_listing()
+        conversation = self._open().json()["id"]
+        private = self._save_offer(conversation, "Can I have a phone number?",
+                                   {"action_kind": "request_phone", "request_kind": "phone"})
+        self.assertEqual(self._confirm_offer(conversation, private).status_code, 404)
+        self.assertEqual(self._confirm_offer(conversation, private, action_id="bad-id").status_code, 422)
+        covered = {"action_kind": "offer_inquiry", "key_status": "existing", "fact_key": "covered_parking_spaces",
+                   "question_summary": "Ask for the covered parking count."}
+        offer = self._save_offer(conversation, "How many spaces are covered?", covered)
+        with psycopg.connect(self.owner_url) as db:
+            field_revision = uuid4()
+            db.execute("""INSERT INTO property.listing_revisions
+                          (id, listing_id, revision_no, edit_action_id, created_by_account_id, parent_revision_id,
+                           property_type, parking_spaces, covered_parking_spaces)
+                          VALUES (%s, %s, 2, gen_random_uuid(), %s, %s, 'house', 2, 0)""",
+                       (field_revision, self.listing, self.seller, self.revision))
+            db.execute("""INSERT INTO property.buyer_visible_facts (listing_id, fact_key, field_revision_id)
+                          VALUES (%s, 'covered_parking_spaces', %s)""", (self.listing, field_revision))
+        self.assertEqual(self._confirm_offer(conversation, offer).json(), {"outcome": "available"})
+        self.assertEqual(self._inquiry_groups(), [])
+        unrelated = self._open(listing_id=self.other_listing).json()["id"]
+        wrong_listing_offer = self._save_offer(unrelated, "Covered parking?", covered, listing_id=self.other_listing)
+        self.assertEqual(self._confirm_offer(unrelated, wrong_listing_offer).status_code, 404)
+
+    def test_new_fact_catalog_race_reuses_definition_and_rejects_incompatible_collision(self):
+        self._publish_inquiry_listing()
+        buyer = self._open().json()["id"]
+        other = self._open(token=self.other_token).json()["id"]
+        turning, entering = f"truck_turning_{uuid4().hex}", f"truck_entry_{uuid4().hex}"
+        self.registered_keys = [turning, entering]
+
+        def proposed(key, question, kind="boolean"):
+            return {"action_kind": "offer_inquiry", "key_status": "proposed", "fact_key": key,
+                    "question_summary": question, "proposed_definition": {
+                        "display_name": question, "value_kind": kind, "applicable_property_types": ["house"],
+                    }}
+
+        question = "Can a large truck turn inside the gate?"
+        one = self._save_offer(buyer, question, proposed(turning, question))
+        paraphrase = "Is there room inside the gate to turn a large truck?"
+        two = self._save_offer(other, paraphrase, proposed(turning, paraphrase), self.other_token)
+        old_catalog = self._catalog()
+        barrier = Barrier(2, timeout=10)
+
+        def register(conversation, offer, token):
+            barrier.wait()
+            action = uuid4()
+            result = self._confirm_offer(conversation, offer, token, action,
+                                         {"fact_key": turning, "catalog_keys": old_catalog})
+            self.assertEqual(result.status_code, 200, result.text)
+            outcome = result.json()["outcome"]
+            if outcome == "catalog_changed":
+                retry = self._confirm_offer(conversation, offer, token, action,
+                                            {"fact_key": turning, "catalog_keys": self._catalog(),
+                                             "matched_existing": True})
+                self.assertEqual(retry.status_code, 200, retry.text)
+                self.assertEqual(retry.json()["outcome"], "confirmed")
+            return outcome
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            first = pool.submit(register, buyer, one, self.buyer_token)
+            second = pool.submit(register, other, two, self.other_token)
+            self.assertEqual({first.result(), second.result()}, {"confirmed", "catalog_changed"})
+        collision = self._save_offer(buyer, question, proposed(turning, question, kind="text"))
+        rejected = self._confirm_offer(buyer, collision, resolution={
+            "fact_key": turning, "catalog_keys": self._catalog(), "matched_existing": True,
+        })
+        self.assertEqual(rejected.status_code, 409, rejected.text)
+        distinct = "Can a large truck enter through the gate?"
+        entry_offer = self._save_offer(buyer, distinct, proposed(entering, distinct))
+        entry = self._confirm_offer(buyer, entry_offer, resolution={"fact_key": entering, "catalog_keys": self._catalog()})
+        self.assertEqual(entry.status_code, 200, entry.text)
+        self.assertEqual(self._inquiry_groups(), [(entering, "pending", 1), (turning, "pending", 2)])
+        for statement in (
+            "UPDATE property.fact_definitions SET display_name = 'unauthorized'",
+            "INSERT INTO engagement.inquiry_groups (status) VALUES ('answered')",
+        ):
+            with psycopg.connect(self.runtime_url) as db, self.assertRaises(psycopg.errors.InsufficientPrivilege):
+                db.execute(statement)
 
     def test_concurrent_opens_resolve_one_conversation_and_runtime_grants_are_scoped(self):
         barrier = Barrier(8, timeout=10)
