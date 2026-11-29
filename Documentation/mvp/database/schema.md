@@ -544,10 +544,16 @@ CREATE TABLE engagement.turns (
     status            varchar(16) NOT NULL,
     created_at        timestamptz NOT NULL DEFAULT now(),
     finished_at       timestamptz,
+    claim_token       uuid,
+    lease_until       timestamptz,
 
     UNIQUE (conversation_id, client_action_id),
     UNIQUE (conversation_id, id),
-    CHECK (status IN ('pending', 'running', 'completed', 'failed'))
+    CHECK (status IN ('pending', 'running', 'completed', 'failed')),
+    CHECK (
+        (claim_token IS NULL AND lease_until IS NULL) OR
+        (status = 'running' AND claim_token IS NOT NULL AND lease_until IS NOT NULL)
+    )
 );
 
 CREATE TABLE engagement.messages (

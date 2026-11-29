@@ -9,12 +9,13 @@ from fastapi.responses import JSONResponse
 
 from project.services.property.actor import NO_STORE, Actor, ActorAuthentication
 from project.services.property.engagement import EngagementResolver
-from project.services.property.inspection import inspection_routes
+from project.services.property.inspection import inspection_routes, read_revision_facts
 from project.services.property.showcase_jobs import showcase_job_routes
 from project.services.property.routes import listing_routes, published_routes
 from project.services.property.database import owned_listing, transaction
 from project.shared.cognito import CognitoVerifier
 from project.shared.service_auth import ServiceAuthenticator
+from project.shared.seller_chat import PREPARATION_PATH, Preparation
 
 
 class AccountIdentity(BaseModel):
@@ -28,7 +29,7 @@ def build_app(authentication: ActorAuthentication | None = None) -> FastAPI:
     async def draft_cache_policy(request: Request, call_next):
         response = await call_next(request)
         if (request.url.path.split("/", 2)[1:2] in (["listings"], ["published-listings"])
-                or request.url.path.endswith(("/inspection-context", "/showcase-context"))
+                or request.url.path.endswith(("/inspection-context", "/showcase-context", "/seller-preparation"))
                 or "/showcase-results/" in request.url.path):
             response.headers.update(NO_STORE)
         return response
@@ -73,6 +74,17 @@ def build_app(authentication: ActorAuthentication | None = None) -> FastAPI:
         if include_showcase:
             result["expected_showcase_id"] = listing["current_showcase_id"]
         return result
+
+    @app.get(PREPARATION_PATH)
+    def seller_preparation(listing_id: UUID, request: Request) -> Preparation:
+        if authentication is None:
+            raise HTTPException(503, "Service unavailable", headers=NO_STORE)
+        actor = authentication.require(request, {"agent"})
+        with transaction() as db:
+            listing = owned_listing(db, listing_id, actor.account_id)
+            revision_id = listing["current_draft_revision_id"]
+            property_type, facts = read_revision_facts(db, listing_id, revision_id)
+        return Preparation(listing_id=listing_id, revision_id=revision_id, property_type=property_type, facts=facts)
 
     app.include_router(listing_routes(require_frontend_actor))
     app.include_router(published_routes(require_frontend_actor))

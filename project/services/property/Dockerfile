@@ -7,7 +7,7 @@ COPY services/property/requirements.txt project/services/property/
 RUN python -m pip install --no-cache-dir -r project/services/property/requirements.txt
 
 COPY shared/cognito.py shared/service_auth.py shared/inspection_context.py project/shared/
-COPY shared/showcase_context.py project/shared/
+COPY shared/showcase_context.py shared/seller_chat.py project/shared/
 COPY services/property/*.py project/services/property/
 
 USER 10001:10001

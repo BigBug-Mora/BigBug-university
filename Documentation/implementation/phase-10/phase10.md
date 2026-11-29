@@ -6,7 +6,7 @@ Let a signed-in owner describe a house, apartment or plot, review typed proposal
 
 ## Progress and ownership
 
-- [ ] [10.1 · Listing-scoped seller turns](phase10.1.md). Engagement owns seller_listing history. Agent API owns authenticated interactive execution for a verified seller draft.
+- [x] [10.1 · Listing-scoped seller turns](phase10.1.md). Engagement owns seller_listing history. Agent API owns authenticated interactive execution for a verified seller draft.
 - [ ] [10.2 · Fact proposals and confirmation](phase10.2.md). Agent API owns a bounded LangGraph seller workflow. Property owns typed draft validation and saving confirmed changes.
 - [ ] [10.3 · Workspace and specialist handoffs](phase10.3.md). Frontend owns seller conversation, proposal review and navigation back to the existing editor.
 
@@ -17,7 +17,7 @@ Let a signed-in owner describe a house, apartment or plot, review typed proposal
 
 ## Shared database follow-up on main
 
-- [ ] After Phase 10 is finished and its changes are on `main`, use the migration-owner connection to apply Alembic through the merged head on shared RDS. Include migration `0003` for showcase delivery and any Phase 10 migrations in that head. Reapply `infra/aws/grant-agent-runtime.sql` so the Agent can record saved showcase IDs. Check the target database with `python -m alembic -c project/alembic.ini current --check-heads` and verify the merged runtime grants before enabling the shared workflows. [Database and runtime setup](../../../infra/runbooks/background-jobs-cutover.md#database-and-runtime-setup)
+- [ ] After Phase 10 is finished and its changes are on `main`, use the migration-owner connection to apply Alembic through the merged head on shared RDS. Include migration `0003` for showcase delivery and any Phase 10 migrations in that head. Reapply `infra/aws/grant-agent-runtime.sql` for saved showcase IDs and `infra/aws/grant-engagement-runtime.sql` for seller turns. Check the target database with `python -m alembic -c project/alembic.ini current --check-heads` and verify the merged runtime grants before enabling the shared workflows. [Database and runtime setup](../../../infra/runbooks/background-jobs-cutover.md#database-and-runtime-setup)
 
 The owner deferred this shared operation until the Phase 10 handoff on `main`. Use disposable PostgreSQL for phase acceptance.
 

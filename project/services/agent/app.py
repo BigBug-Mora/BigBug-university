@@ -11,10 +11,11 @@ from .clients import Authentication, Services
 from .config import Settings
 from .db import transaction
 from .models import SubmitJob
+from .seller_chat import preparation_reply, seller_routes
 from . import jobs
 
 
-def build_app(settings, authentication, services):
+def build_app(settings, authentication, services, *, seller_reply=preparation_reply):
     app = FastAPI(title="EstateFlow Agent API")
 
     @app.middleware("http")
@@ -25,7 +26,8 @@ def build_app(settings, authentication, services):
 
     @app.exception_handler(RequestValidationError)
     async def invalid(request, error):
-        return JSONResponse({"detail": "Check the job parameters."}, status_code=422)
+        detail = "Check the chat parameters." if "/seller-chat" in request.url.path else "Check the job parameters."
+        return JSONResponse({"detail": detail}, status_code=422)
 
     @app.exception_handler(SQLAlchemyError)
     async def unavailable(request, error):
@@ -37,6 +39,8 @@ def build_app(settings, authentication, services):
 
     def require(request: Request):
         return authentication.require(request)
+
+    app.include_router(seller_routes(require, services, seller_reply))
 
     @app.post("/jobs", status_code=202)
     def submit(command: SubmitJob, actor=Depends(require)):

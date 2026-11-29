@@ -1,11 +1,14 @@
 """Receiver-scoped, actor-authenticated HTTP calls; no cross-service SQL."""
+import json
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 from uuid import UUID
 import httpx2 as httpx
 from fastapi import HTTPException
+from pydantic import ValidationError
 from project.shared.cognito import InvalidAccessToken, VerificationUnavailable
 from project.shared.service_auth import SERVICE_TOKEN_HEADER
+from project.shared.seller_chat import PREPARATION_PATH, Preparation
 
 
 @dataclass(frozen=True)
@@ -25,16 +28,26 @@ class Services:
         self.engagement_token, self.property_token = engagement_token, property_token
         self.transport = transport
 
-    def call(self, origin, path, authorization, token, method="GET"):
+    def call(self, origin, path, authorization, token, method="GET", *, body=None, limit=16384):
         try:
             with httpx.Client(timeout=3, follow_redirects=False, transport=self.transport) as client:
-                response = client.request(method, origin + path, headers={
-                    "Authorization": authorization, SERVICE_TOKEN_HEADER: token})
-                if response.status_code in (401, 403, 404):
-                    raise HTTPException(response.status_code, "Resource unavailable")
-                if response.status_code != 200 or len(response.content) > 16384:
-                    raise HTTPException(503, "Service unavailable")
-                return response.json()
+                with client.stream(method, origin + path, json=body, headers={
+                    "Authorization": authorization, SERVICE_TOKEN_HEADER: token,
+                    "Accept-Encoding": "identity",
+                }) as response:
+                    if response.status_code in (401, 403, 404):
+                        raise HTTPException(response.status_code, "Resource unavailable")
+                    if response.status_code == 409 and "/seller-chat" in path:
+                        raise HTTPException(409, "Chat action conflicts with current state")
+                    encoding = response.headers.get("Content-Encoding", "identity").lower()
+                    if response.status_code != 200 or encoding != "identity":
+                        raise HTTPException(503, "Service unavailable")
+                    payload = bytearray()
+                    for chunk in response.iter_bytes():
+                        if len(payload) + len(chunk) > limit:
+                            raise HTTPException(503, "Service unavailable")
+                        payload.extend(chunk)
+                    return json.loads(payload)
         except (httpx.HTTPError, ValueError):
             raise HTTPException(503, "Service unavailable") from None
 
@@ -45,6 +58,19 @@ class Services:
             return UUID(result["account_id"])
         except (ValueError, KeyError, TypeError):
             raise HTTPException(503, "Service unavailable") from None
+
+    def seller_chat(self, actor, path, model, *, method="GET", command=None):
+        result = self.call(self.engagement, path, actor.authorization, self.engagement_token, method,
+                           body=command.model_dump(mode="json") if command is not None else None,
+                           limit=65_536)
+        return parse_response(model, result)
+
+    def seller_preparation(self, actor, listing_id):
+        path = PREPARATION_PATH.format(listing_id=listing_id)
+        context = parse_response(Preparation, self.call(self.property, path, actor.authorization, self.property_token))
+        if context.listing_id != listing_id:
+            raise HTTPException(503, "Service unavailable")
+        return context
 
     def require_revision(self, actor, command):
         showcase = command.job_kind == "generate_showcase"
@@ -64,6 +90,15 @@ class Services:
         if result != {"listing_id": str(command.listing_id), "listing_revision_id": str(command.listing_revision_id)}:
             raise HTTPException(503, "Service unavailable")
         return expected
+
+
+def parse_response(model, result):
+    if model is None and result is None:
+        return None
+    try:
+        return model.model_validate(result)
+    except (ValidationError, AttributeError):
+        raise HTTPException(503, "Service unavailable") from None
 
 
 class Authentication:

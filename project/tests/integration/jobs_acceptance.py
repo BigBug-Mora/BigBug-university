@@ -103,6 +103,24 @@ class JobsStackTest(unittest.TestCase):
         # Leave the object at its current key and simulate loss of the attached version.
         psql("estateflow_migrator", "-c", f"UPDATE property.photos SET object_version='missing-version' WHERE id='{UUID(photo_id)}'")
 
+    def test_seller_chat_uses_live_service_boundaries(self):
+        draft = self.checked(self.client.post(PROPERTY + "/listings", headers=self.property_headers,
+            json={"create_action_id": str(uuid4()), "draft": {"property_type": "land"}}))
+        base = f"{API}/listings/{draft['listing_id']}/seller-chat"
+        chat = self.checked(self.client.post(base, headers=self.headers))["conversation_id"]
+        path = f"{base}/{chat}"
+        command = {"client_action_id": str(uuid4()), "text": "The plot is about ten perches."}
+        result = self.checked(self.client.post(path + "/turns", headers=self.headers, json=command))
+        self.assertEqual(result["status"], "completed")
+        self.assertIn("plot area", result["reply"])
+        self.assertEqual(self.checked(self.client.post(path + "/turns", headers=self.headers, json=command)), result)
+        messages = self.checked(self.client.get(path, headers=self.headers))["messages"]
+        self.assertEqual([message["body"] for message in messages], [command["text"], result["reply"]])
+        buyer = access_token(self.client, "buyer")
+        self.assertEqual(self.client.get(path, headers=self.headers | {
+            "Authorization": "Bearer " + buyer,
+        }).status_code, 404)
+
     def test_inspection_reads_the_claimed_revision_inside_the_worker_container(self):
         property_headers = self.headers | {"X-EstateFlow-Service-Token": TEST_SETTINGS["ESTATEFLOW_FRONTEND_TO_PROPERTY_TOKEN"]}
         base = self.checked(self.client.post(PROPERTY + "/listings", headers=property_headers,
