@@ -1,6 +1,7 @@
 """Receiver-scoped, actor-authenticated HTTP calls; no cross-service SQL."""
 from dataclasses import dataclass, field
-from urllib.parse import urlsplit
+from json import loads
+from urllib.parse import urlencode, urlsplit
 from uuid import UUID
 import httpx2 as httpx
 from fastapi import HTTPException
@@ -25,16 +26,22 @@ class Services:
         self.engagement_token, self.property_token = engagement_token, property_token
         self.transport = transport
 
-    def call(self, origin, path, authorization, token, method="GET"):
+    def call(self, origin, path, authorization, token, method="GET", *, max_bytes=16384):
         try:
             with httpx.Client(timeout=3, follow_redirects=False, transport=self.transport) as client:
-                response = client.request(method, origin + path, headers={
-                    "Authorization": authorization, SERVICE_TOKEN_HEADER: token})
-                if response.status_code in (401, 403, 404):
-                    raise HTTPException(response.status_code, "Resource unavailable")
-                if response.status_code != 200 or len(response.content) > 16384:
-                    raise HTTPException(503, "Service unavailable")
-                return response.json()
+                with client.stream(method, origin + path, headers={
+                    "Authorization": authorization, SERVICE_TOKEN_HEADER: token,
+                }) as response:
+                    if response.status_code in (401, 403, 404):
+                        raise HTTPException(response.status_code, "Resource unavailable")
+                    if response.status_code != 200:
+                        raise HTTPException(503, "Service unavailable")
+                    content = bytearray()
+                    for chunk in response.iter_bytes():
+                        content.extend(chunk)
+                        if len(content) > max_bytes:
+                            raise HTTPException(503, "Service unavailable")
+                    return loads(content)
         except (httpx.HTTPError, ValueError):
             raise HTTPException(503, "Service unavailable") from None
 
@@ -52,6 +59,13 @@ class Services:
                            actor.authorization, self.property_token)
         if result != {"listing_id": str(command.listing_id), "listing_revision_id": str(command.listing_revision_id)}:
             raise HTTPException(503, "Service unavailable")
+
+    def search_published(self, actor, criteria):
+        result = self.call(self.property, "/published-listings?" + urlencode(criteria),
+                           actor.authorization, self.property_token, max_bytes=2 * 1024 * 1024)
+        if not isinstance(result, dict) or not isinstance(result.get("items"), list):
+            raise HTTPException(503, "Published search unavailable")
+        return result
 
 
 class Authentication:

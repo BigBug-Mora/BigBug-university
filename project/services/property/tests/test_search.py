@@ -1,4 +1,5 @@
 from decimal import Decimal
+import json
 from uuid import uuid4
 
 import psycopg
@@ -50,6 +51,24 @@ class SearchCase(ShowcaseCase):
 
 
 class SearchTests(SearchCase):
+    def test_preferences_explain_unknowns_without_excluding_candidates(self):
+        fixtures = self.trio()
+        prefs = json.dumps([{"vehicle_access": "confirmed"}, {"min_land_area": "20", "land_area_unit": "perch"},
+                            {"currency": "LKR", "max_price": "4500000"}])
+        result = self.query(preferences=prefs)
+        self.assertEqual(result["total"], 3)
+        indexed = {row["listing_id"]: row["preference_outcomes"] for row in result["items"]}
+        self.assertEqual(indexed, {
+            fixtures["land"][1]["listing_id"]: ["matched", "matched", "unmatched"],
+            fixtures["house"][1]["listing_id"]: ["unmatched", "unmatched", "matched"],
+            fixtures["apartment"][1]["listing_id"]: ["unknown", "unknown", "matched"],
+        })
+        self.assertEqual(result["items"][0]["listing_id"], fixtures["land"][1]["listing_id"])
+        self.assertEqual(self.query(preferences=prefs, limit=1, offset=1)["items"], result["items"][1:2])
+        required = self.query(vehicle_access="required", preferences='[{"property_type":"apartment"}]')
+        self.assertEqual([row["match_status"] for row in required["items"]], ["matched", "needs_confirmation"])
+        self.assertNotIn("preference_outcomes", self.query()["items"][0])
+
     def test_types_location_case_and_literal_wildcards(self):
         fixtures = self.trio()
         self.assertEqual(self.query()["total"], 3)

@@ -21,6 +21,11 @@ class AgentContextTests(StoreCase):
             self.assertEqual(client.get(path, headers=headers).status_code, 200)
             self.assertEqual(client.get(path, headers=headers | {"X-EstateFlow-Service-Token": "front"}).status_code, 403)
             self.assertEqual(client.get("/listings/" + draft["listing_id"], headers=headers).status_code, 403)
+            result = client.get("/published-listings", headers=headers)
+            self.assertEqual(result.status_code, 200, result.text)
+            self.assertEqual(result.headers["cache-control"], "no-store")
+            self.assertEqual(client.get("/published-listings", headers={"X-EstateFlow-Service-Token": "agent"}).status_code, 401)
+            self.assertEqual(client.get("/published-listings/" + draft["listing_id"], headers=headers).status_code, 403)
 
     def test_revision_owner_and_listing_binding(self):
         _, draft = self.create()

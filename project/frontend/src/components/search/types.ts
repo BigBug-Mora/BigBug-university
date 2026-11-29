@@ -21,6 +21,7 @@ export type SearchItem = {
   vehicle_access: boolean | null;
   vehicle_access_status: "confirmed" | "false" | "unknown";
   match_status: "matched" | "needs_confirmation";
+  preference_outcomes?: ("matched" | "unmatched" | "unknown")[];
   cover_photo: { photo_id: string; url: string; caption?: string | null } | null;
 };
 

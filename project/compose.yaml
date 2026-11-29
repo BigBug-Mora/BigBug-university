@@ -88,8 +88,10 @@ services:
       ESTATEFLOW_TEST_ALLOW_HTTP_ISSUER: ${ESTATEFLOW_TEST_ALLOW_HTTP_ISSUER:-0}
       ESTATEFLOW_ENGAGEMENT_BASE_URL: http://engagement-service:8000
       ESTATEFLOW_PROPERTY_BASE_URL: http://property-service:8000
+      ESTATEFLOW_AGENT_BASE_URL: http://agent-api:8000
       ESTATEFLOW_FRONTEND_TO_ENGAGEMENT_TOKEN: ${ESTATEFLOW_FRONTEND_TO_ENGAGEMENT_TOKEN:-}
       ESTATEFLOW_FRONTEND_TO_PROPERTY_TOKEN: ${ESTATEFLOW_FRONTEND_TO_PROPERTY_TOKEN:-}
+      ESTATEFLOW_FRONTEND_TO_AGENT_TOKEN: ${ESTATEFLOW_FRONTEND_TO_AGENT_TOKEN:-}
   rabbitmq:
     profiles: [jobs]
     image: rabbitmq:4.4.1
@@ -106,6 +108,12 @@ services:
       retries: 30
   agent-api:
     <<: *agent-runtime
+    profiles: [jobs, buyer-search]
+    environment:
+      <<: *agent-environment
+      ESTATEFLOW_AGENT_BROKER_URL: ${ESTATEFLOW_AGENT_BROKER_URL:-amqp://}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ESTATEFLOW_ANTHROPIC_MODEL: ${ESTATEFLOW_ANTHROPIC_MODEL:-claude-haiku-5-5}
     ports:
       - "127.0.0.1:8002:8000"
     depends_on:

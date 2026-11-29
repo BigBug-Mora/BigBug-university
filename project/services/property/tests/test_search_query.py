@@ -15,6 +15,10 @@ class SearchQueryTests(unittest.TestCase):
             {"min_floor_area": "1", "floor_area_unit": "acre"},
             {"max_price": "NaN", "currency": "LKR"}, {"min_land_area": "Infinity", "land_area_unit": "acre"},
             {"min_bedrooms": -1}, {"limit": 51}, {"offset": -1}, {"town": " "},
+            {"preferences": '[{}]'}, {"preferences": '[{"offset":1}]'},
+            {"preferences": '[{"town":"Town"},{"town":"Town"}]'}, {"preferences": '{}'},
+            {"preferences": '[{"vehicle_access":"any"}]'}, {"preferences": '[{"town":"T"},]'},
+            {"min_price": "1e999999", "currency": "LKR"}, {"town": "\u0000"},
         ):
             with self.subTest(fields=fields), self.assertRaises(ValidationError):
                 SearchQuery(**fields)

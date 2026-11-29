@@ -7,14 +7,17 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
 from project.shared.cognito import CognitoVerifier
 from project.shared.service_auth import ServiceAuthenticator
+from .anthropic_messages import AnthropicMessages, DEFAULT_MODEL
 from .clients import Authentication, Services
+from .buyer_search import BuyerSearchRequest, buyer_search, interpret_with
 from .config import Settings
 from .db import transaction
 from .models import SubmitJob
+from .search_fixture import interpret_fixture
 from . import jobs
 
 
-def build_app(settings, authentication, services):
+def build_app(settings, authentication, services, interpret_search=None):
     app = FastAPI(title="EstateFlow Agent API")
 
     @app.middleware("http")
@@ -25,7 +28,8 @@ def build_app(settings, authentication, services):
 
     @app.exception_handler(RequestValidationError)
     async def invalid(request, error):
-        return JSONResponse({"detail": "Check the job parameters."}, status_code=422)
+        detail = "Check the search query." if request.url.path == "/buyer/search" else "Check the job parameters."
+        return JSONResponse({"detail": detail}, status_code=422)
 
     @app.exception_handler(SQLAlchemyError)
     async def unavailable(request, error):
@@ -37,6 +41,10 @@ def build_app(settings, authentication, services):
 
     def require(request: Request):
         return authentication.require(request)
+
+    @app.post("/buyer/search")
+    def search(command: BuyerSearchRequest, actor=Depends(require)):
+        return buyer_search(settings, services, interpret_search, actor, command.query)
 
     @app.post("/jobs", status_code=202)
     def submit(command: SubmitJob, actor=Depends(require)):
@@ -59,4 +67,11 @@ def create_app():
     authentication = Authentication(CognitoVerifier(os.environ["ESTATEFLOW_COGNITO_ISSUER"],
         os.environ["ESTATEFLOW_COGNITO_CLIENT_ID"], allow_insecure_http=os.getenv("ESTATEFLOW_TEST_ALLOW_HTTP_ISSUER") == "1"),
         ServiceAuthenticator({"frontend": os.environ["ESTATEFLOW_FRONTEND_TO_AGENT_TOKEN"]}), services)
-    return build_app(settings, authentication, services)
+    api_key = os.getenv("ANTHROPIC_API_KEY")
+    model_id = os.getenv("ESTATEFLOW_ANTHROPIC_MODEL") or DEFAULT_MODEL
+    interpret_search = interpret_with(AnthropicMessages(api_key, model_id)) if api_key else None
+    if (os.getenv("ESTATEFLOW_TEST_SEARCH_PROVIDER") == "1"
+            and os.getenv("ESTATEFLOW_TEST_ALLOW_HTTP_ISSUER") == "1"
+            and os.environ["ESTATEFLOW_COGNITO_ISSUER"] == "http://identity-fixture:47121"):
+        interpret_search = interpret_fixture
+    return build_app(settings, authentication, services, interpret_search)

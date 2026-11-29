@@ -1,4 +1,4 @@
-"""Bounded direct Claude Messages API calls. Job attempts own retries."""
+"""Bounded direct Claude Messages API calls for interactive and worker workflows."""
 
 import asyncio
 import json
@@ -39,6 +39,12 @@ class StructuredReply:
     metrics: RunMetrics
 
 
+@dataclass(frozen=True)
+class ToolReply:
+    data: dict = field(repr=False)
+    metrics: RunMetrics
+
+
 class AnthropicMessages:
     def __init__(self, api_key: str, model: str = DEFAULT_MODEL, *, transport=None):
         if not api_key or not model:
@@ -52,13 +58,36 @@ class AnthropicMessages:
         return cls(os.getenv("ANTHROPIC_API_KEY", ""), os.getenv("ESTATEFLOW_INSPECTION_MODEL_ID", DEFAULT_MODEL))
 
     async def structured(self, system: str, content: list[dict], schema: dict, checkpoint) -> StructuredReply:
-        payload = json.dumps({
+        message, metrics = await self._message({
             "model": self.model,
             "max_tokens": 4096,
             "system": system,
             "messages": [{"role": "user", "content": content}],
             "output_config": {"format": {"type": "json_schema", "schema": schema}},
-        }, separators=(",", ":")).encode()
+        }, checkpoint, deadline=45)
+        text = [block.get("text") for block in message.content if block.get("type") == "text"]
+        if message.stop_reason != "end_turn" or len(text) != 1 or not isinstance(text[0], str):
+            raise PermanentFailure("invalid_anthropic_output", metrics=metrics)
+        return StructuredReply(text[0], metrics)
+
+    async def tool(self, *, system: str, text: str, name: str, schema: dict) -> ToolReply:
+        message, metrics = await self._message({
+            "model": self.model,
+            "max_tokens": 1200,
+            "system": system,
+            "thinking": {"type": "disabled"},
+            "messages": [{"role": "user", "content": text}],
+            "tools": [{"name": name, "input_schema": schema}],
+            "tool_choice": {"type": "tool", "name": name, "disable_parallel_tool_use": True},
+        }, lambda: None, deadline=8)
+        blocks = [block for block in message.content if block.get("type") == "tool_use"]
+        if (message.stop_reason != "tool_use" or len(blocks) != 1 or blocks[0].get("name") != name
+                or not isinstance(blocks[0].get("input"), dict)):
+            raise PermanentFailure("invalid_anthropic_output", metrics=metrics)
+        return ToolReply(blocks[0]["input"], metrics)
+
+    async def _message(self, request: dict, checkpoint, *, deadline: int) -> tuple[Message, RunMetrics]:
+        payload = json.dumps(request, separators=(",", ":")).encode()
         if len(payload) > MAX_REQUEST_BYTES:
             raise PermanentFailure("anthropic_request_too_large")
         headers = {"x-api-key": self._api_key, "anthropic-version": "2026-10-21",
@@ -66,8 +95,8 @@ class AnthropicMessages:
         checkpoint()
         started = monotonic()
         try:
-            async with (asyncio.timeout(45),
-                        httpx.AsyncClient(timeout=40, follow_redirects=False, trust_env=False,
+            async with (asyncio.timeout(deadline),
+                        httpx.AsyncClient(timeout=min(40, deadline), follow_redirects=False, trust_env=False,
                                           transport=self._transport) as client,
                         client.stream("POST", MESSAGES_URL, content=payload, headers=headers) as response):
                 if response.status_code in (408, 429) or response.status_code >= 500:
@@ -86,7 +115,4 @@ class AnthropicMessages:
             raise PermanentFailure("invalid_anthropic_response") from None
         metrics = RunMetrics(message.model, message.usage.input_tokens, message.usage.output_tokens,
                              int((monotonic() - started) * 1000))
-        text = [block.get("text") for block in message.content if block.get("type") == "text"]
-        if message.stop_reason != "end_turn" or len(text) != 1 or not isinstance(text[0], str):
-            raise PermanentFailure("invalid_anthropic_output", metrics=metrics)
-        return StructuredReply(text[0], metrics)
+        return message, metrics

@@ -37,6 +37,7 @@ export function SearchFiltersForm({ values }: { values: SearchFilters }) {
       {input("min_floor_area", "Minimum floor area", true)}{select("floor_area_unit", "Floor area unit", areaUnits.filter(([value]) => value === "sq_m" || value === "sq_ft"), "sq_m")}
     </fieldset>
     <input type="hidden" name="limit" value={values.limit ?? "20"} />
+    {values.preferences && <input type="hidden" name="preferences" value={values.preferences} />}
     <div className="search-actions"><button className="button button-primary" type="submit">Apply filters</button>
       <Link className="button" href="/buyer/search" onClick={() => form.current?.reset()}>Clear filters</Link>
     </div>
