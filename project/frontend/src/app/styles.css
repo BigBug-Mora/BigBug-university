@@ -77,6 +77,16 @@ a:focus-visible, button:focus-visible {
 .workspace a { text-decoration: underline; }
 .workspace button { justify-self: start; }
 .workspace textarea { background: var(--background); color: var(--foreground); border: 1px solid var(--border); padding: .55rem; border-radius: .25rem; min-width: 0; font: inherit; }
+.seller-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem 1rem; }
+.seller-messages, .inspection-findings { list-style: none; padding: 0; display: grid; gap: .75rem; }
+.seller-messages > li, .inspection-findings > li { border: 1px solid var(--border); border-radius: .35rem; padding: .8rem; min-width: 0; overflow-wrap: anywhere; }
+.seller-messages > li > p { white-space: pre-wrap; }
+.seller-messages [data-speaker="user_text"] { margin-inline-start: clamp(0rem, 6vw, 4rem); }
+.seller-proposal { border-inline-start: .2rem solid var(--primary); padding-inline-start: .85rem; margin-block-start: .75rem; }
+.seller-proposal dl { display: grid; gap: .4rem; margin-block: .65rem; }
+.seller-proposal dt { font-weight: 600; }
+.seller-proposal dd { margin: 0; }
+.seller-proposal .seller-actions { margin-block-start: .7rem; }
 
 :root {
   --surface: #e2dfcf;

@@ -40,12 +40,16 @@ def save_showcase(db, listing, seller, command):
         raise HTTPException(409, "The draft changed. Save a showcase for the current revision.")
     if command.parent_showcase_id != current["current_showcase_id"]:
         raise HTTPException(409, "The showcase changed. Reopen it before saving.")
+    return insert_showcase(db, listing, command)
+
+
+def insert_showcase(db, listing, command, *, source_job_id=None):
     row = db.execute(
         """INSERT INTO property.showcase_revisions
-        (id,listing_id,source_revision_id,parent_showcase_id,action_id,headline,description,highlights)
-        VALUES (%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *""",
+        (id,listing_id,source_revision_id,parent_showcase_id,action_id,headline,description,highlights,source_job_id)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *""",
         (uuid4(), listing, command.source_revision_id, command.parent_showcase_id,
-         command.action_id, command.headline, command.description, Jsonb(command.highlights)),
+         command.action_id, command.headline, command.description, Jsonb(command.highlights), source_job_id),
     ).fetchone()
     media.save_gallery(db, row["id"], listing, command)
     db.execute("UPDATE property.listings SET current_showcase_id=%s WHERE id=%s", (row["id"], listing))

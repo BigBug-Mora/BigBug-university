@@ -124,6 +124,7 @@ CREATE TABLE property.listing_revisions (
     -- or a qualifier. Measurement values and approximation flags stay above.
     standard_fact_evidence   jsonb NOT NULL DEFAULT '{}'
                              CHECK (jsonb_typeof(standard_fact_evidence) = 'object'),
+    seller_proposal_id       uuid,
 
     UNIQUE (listing_id, id),
     UNIQUE (listing_id, revision_no),
@@ -179,6 +180,9 @@ CREATE TABLE property.listing_revisions (
 ALTER TABLE property.listings
     ADD FOREIGN KEY (id, current_draft_revision_id)
     REFERENCES property.listing_revisions(listing_id, id);
+
+CREATE UNIQUE INDEX listing_revision_seller_proposal
+ON property.listing_revisions (listing_id, seller_proposal_id) WHERE seller_proposal_id IS NOT NULL;
 
 -- ============================================================
 -- 3. VERSIONED PROPERTY FACTS
@@ -551,6 +555,7 @@ CREATE TABLE engagement.turns (
                       (CASE WHEN status IN ('pending', 'running') THEN true END) STORED,
     created_at        timestamptz NOT NULL DEFAULT now(),
     finished_at       timestamptz,
+    seller_follow_up  varchar(32),
 
     UNIQUE (conversation_id, client_action_id),
     UNIQUE (conversation_id, id),
@@ -586,6 +591,22 @@ CREATE TABLE engagement.messages (
                           'shared_answer', 'disclosure_status') AND body IS NULL)
     ),
     CHECK (reply_actions IS NULL OR (message_kind = 'agent_reply' AND jsonb_typeof(reply_actions) = 'object'))
+);
+
+CREATE TABLE engagement.seller_proposals (
+    id                  uuid PRIMARY KEY,
+    conversation_id     uuid NOT NULL,
+    turn_id             uuid NOT NULL,
+    base_revision_id    uuid NOT NULL,
+    changes             jsonb NOT NULL CHECK (
+        jsonb_typeof(changes) = 'array' AND jsonb_array_length(changes) BETWEEN 1 AND 8
+    ),
+    status              varchar(12) NOT NULL DEFAULT 'pending'
+                        CHECK (status IN ('pending', 'applying', 'confirmed', 'rejected', 'stale')),
+    applied_revision_id uuid,
+    UNIQUE (conversation_id, turn_id),
+    FOREIGN KEY (conversation_id, turn_id) REFERENCES engagement.turns (conversation_id, id),
+    CHECK ((status = 'confirmed') = (applied_revision_id IS NOT NULL))
 );
 
 -- ============================================================
@@ -827,7 +848,8 @@ CREATE UNIQUE INDEX uq_messages_disclosure_decision
 
 -- ============================================================
 -- 10. AGENT RUNS AND BACKGROUND JOBS
--- One logical job can have up to three execution attempts.
+-- One logical job can have up to three attempts before validation.
+-- A checkpointed showcase can resume delivery with a later attempt.
 -- Dispatcher publish attempts are counted separately.
 -- ============================================================
 
@@ -915,11 +937,11 @@ CREATE TABLE agent.dispatches (
 );
 
 -- An active claim is leased. Its token fences writes by an old worker.
--- Duplicate broker messages cannot allocate a fourth attempt.
+-- The Agent service enforces the generation budget under the job lock.
 CREATE TABLE agent.job_attempts (
     id                uuid PRIMARY KEY,
     job_id            uuid NOT NULL REFERENCES agent.jobs(id),
-    attempt_no        smallint NOT NULL CHECK (attempt_no BETWEEN 1 AND 3),
+    attempt_no        integer NOT NULL CHECK (attempt_no > 0),
     claim_token       uuid NOT NULL UNIQUE,
     worker_id         text NOT NULL,
     run_id            uuid UNIQUE,
@@ -979,7 +1001,8 @@ CREATE TABLE agent.job_results (
 -- 4. Recovery: expire stale claims under the job lock. Reuse any saved
 --    result or reconcile an already-applied Property write before declaring
 --    failure. A transient failure can create another eligible dispatch.
---    A permanent failure or exhausted budget ends execution.
+--    Permanent validation failure or an exhausted generation budget ends execution.
+--    An uncertain delivery retries the checkpoint with capped backoff.
 --    A queued-job reconciler can redispatch a job that never reached a worker.
 --
 -- 5. Broker: publish persistent messages using the job ID; mark sent only

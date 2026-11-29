@@ -15,6 +15,8 @@ def revision(db, listing, revision_id):
     row = db.execute(
         "SELECT * FROM property.listing_revisions WHERE listing_id=%s AND id=%s", (listing, revision_id)
     ).fetchone()
+    if row is not None:
+        row.pop("seller_proposal_id", None)
     facts = db.execute(
         """
         SELECT f.*, r.approved_for_public FROM property.revision_facts r
@@ -87,6 +89,11 @@ def save(db, listing, seller, command):
 
 
 def write(db, listing, seller, action, parent, number, draft: Draft):
+    revision_id = persist_revision(db, listing, seller, action, parent, number, draft)
+    return revision(db, listing, revision_id)
+
+
+def persist_revision(db, listing, seller, action, parent, number, draft: Draft, *, proposal_id=None):
     revision_id = uuid4()
     values = draft.model_dump(
         exclude={"access_road_width", "access_road_width_approved_for_public", "photo_ids"}
@@ -104,6 +111,8 @@ def write(db, listing, seller, action, parent, number, draft: Draft):
         parent_revision_id=parent,
         revision_no=number,
     )
+    if proposal_id is not None:
+        values["seller_proposal_id"] = proposal_id
     db.execute(
         sql.SQL("INSERT INTO property.listing_revisions ({}) VALUES ({})").format(
             sql.SQL(",").join(map(sql.Identifier, values)),
@@ -198,4 +207,4 @@ def write(db, listing, seller, action, parent, number, draft: Draft):
     db.execute(
         "UPDATE property.listings SET current_draft_revision_id=%s WHERE id=%s", (revision_id, listing)
     )
-    return revision(db, listing, revision_id)
+    return revision_id

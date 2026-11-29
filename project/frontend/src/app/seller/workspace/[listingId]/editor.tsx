@@ -6,6 +6,7 @@ import { saveDraft } from "../actions";
 import { actionId, Feedback, useSubmission } from "../submission";
 import type { ListingPhoto } from "@/server/property";
 import { PhotoManager } from "./photo-manager";
+import { GenerationStatus, useShowcaseGeneration } from "./showcase-generation";
 
 type Scalar = string | boolean | number | null;
 export type Revision = {
@@ -46,12 +47,16 @@ function label(key: string) {
 
 export function Editor({
   listing,
+  account,
+  showcase,
   revision,
   width,
   photos,
   attached,
 }: {
   listing: string;
+  account: string;
+  showcase: string | null;
   revision: Revision;
   width?: Width;
   photos: ListingPhoto[];
@@ -72,7 +77,10 @@ export function Editor({
   const [number, setNumber] = useState(revision.revision_no);
   const [basis, setBasis] = useState(String(revision.price_basis ?? ""));
   const [photoIds, setPhotoIds] = useState(attached);
+  const [loadedShowcase] = useState(showcase);
   const submit = useSubmission();
+  const generation = useShowcaseGeneration(listing, account);
+  const generationBlocked = !generation.statusKnown || generation.active || !!generation.intent;
   const router = useRouter();
   function field(
     key: string,
@@ -120,6 +128,9 @@ export function Editor({
       <form
         onSubmit={(event) => {
           event.preventDefault();
+          const button = (event.nativeEvent as SubmitEvent).submitter;
+          const generate = button?.getAttribute("value") === "generate";
+          if (generate && generationBlocked) return;
           const data = new FormData(event.currentTarget);
           void submit.run(async () => {
             const fields: Record<string, unknown> = {
@@ -154,6 +165,7 @@ export function Editor({
             setParent(result.data.revision.id);
             setNumber(result.data.revision.revision_no);
             submit.setMessage("Draft saved.");
+            if (generate) await generation.submit(result.data.revision.id);
             router.refresh();
           });
         }}
@@ -213,8 +225,18 @@ export function Editor({
         <button className="button button-primary" disabled={submit.busy}>
           Save draft
         </button>
+        <button className="button" type="submit" value="generate"
+          disabled={submit.busy || generationBlocked}>
+          Save and generate showcase
+        </button>
         <Feedback message={submit.message} />
       </form>
+      <button id="showcase-generation" type="button" className="button" disabled={submit.busy || generationBlocked}
+        onClick={() => void submit.run(() => generation.submit(parent))}>
+        {generation.job || showcase ? "Regenerate showcase" : "Generate from saved draft"}
+      </button>
+      <GenerationStatus generation={generation} listing={listing} revision={parent} showcase={loadedShowcase}
+        busy={submit.busy} retry={() => void submit.run(() => generation.submit(parent))} />
     </section>
   );
 }

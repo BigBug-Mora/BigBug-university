@@ -34,6 +34,8 @@ class AgentContextTests(StoreCase):
         self.assertEqual(result.status_code, 200)
         self.assertEqual(result.headers["cache-control"], "no-store")
         self.assertEqual(set(result.json()), {"listing_id", "listing_revision_id"})
+        self.assertIsNone(self.client.get(path, headers=self.owner, params={"include_showcase": True})
+                          .json()["expected_showcase_id"])
         self.assertEqual(self.client.get(path, headers=self.other).status_code, 404)
         self.assertEqual(self.client.get(path).status_code, 401)
         missing = path.rsplit("/", 1)[0] + "/" + str(uuid4())

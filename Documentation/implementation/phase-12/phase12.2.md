@@ -2,6 +2,10 @@
 
 [Phase 12](phase12.md) · [Engagement conversations](../../mvp/containers/engagement-service/engagement-service.md#conversations-and-missing-facts) · [Chat schema, section 7](../../mvp/database/schema.md) · [Authorization](../../mvp/database/contracts.md#ownership-and-authorization)
 
+## Phase 10.1 dependency
+
+Phase 10.1 adds the seller turn lifecycle. The merged migration `0003_chat_turns_and_actions` provides the shared claim token and expiry fields for both seller and buyer turns. Build buyer handling on that transaction protocol and use the same conversation lock convention when writing turns. [Seller turns](../phase-10/phase10.1.md#decisions-and-handoff)
+
 ## Progress
 
 - [x] Add a conversation store and routes under `project/services/engagement/`. Reuse its Cognito verification, account mapping, database connection conventions and caller allowlist. Resolve one `buyer_property` conversation per verified account and published listing using the existing unique key. Agent opens the conversation after Property confirms eligibility. Allow Frontend to read its authorized history and Agent to read history and write workflow results. Check the expected listing, participant, and chat kind on each operation.

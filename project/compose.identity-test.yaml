@@ -7,19 +7,22 @@ services:
   agent-api: &agent-test-runtime
     profiles: [identity]
     environment: &agent-test-environment
+      ESTATEFLOW_SELLER_LIVE_ENABLED: "0"
+      ANTHROPIC_API_KEY: ""
       ESTATEFLOW_EXECUTION_SCOPE: ci
       ESTATEFLOW_AGENT_DATABASE_URL: postgresql://estateflow_agent:disposable-agent@db:5432/estateflow_test
       ESTATEFLOW_AGENT_BROKER_URL: amqp://estateflow_fixture:disposable-amqp@rabbitmq:5672//
       ESTATEFLOW_AGENT_EXECUTOR: deterministic
       ESTATEFLOW_AGENT_DISPATCHER_POLL_SECONDS: "0.2"
-      ANTHROPIC_API_KEY: ""
       ESTATEFLOW_TEST_SEARCH_PROVIDER: "1"
   agent-dispatcher:
     <<: *agent-test-runtime
   agent-worker:
     <<: *agent-test-runtime
+    command: ["python", "/app/showcase_worker_fixture.py"]
     volumes:
       - ./tests/fixtures/inspection_worker.py:/app/inspection_worker_fixture.py:ro
+      - ./tests/fixtures/showcase_worker.py:/app/showcase_worker_fixture.py:ro
     environment:
       <<: *agent-test-environment
       ESTATEFLOW_INSPECTION_STORAGE_ORIGIN: http://s3-fixture:47122

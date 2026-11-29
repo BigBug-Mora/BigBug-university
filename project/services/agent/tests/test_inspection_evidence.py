@@ -8,11 +8,32 @@ import httpx2 as httpx
 
 from project.services.agent.executors import PermanentFailure, TransientFailure
 from project.services.agent.inspection_evidence import InspectionReader
+from project.services.agent.showcase_evidence import ShowcaseReader
 from project.shared.inspection_context import INSPECTION_ACCOUNT_HEADER
+from project.shared.showcase_context import SHOWCASE_ACCOUNT_HEADER
 from project.shared.service_auth import SERVICE_TOKEN_HEADER
 
 
 class InspectionEvidenceTests(unittest.TestCase):
+    def test_showcase_uses_claim_pointer_and_bounded_photo_reads(self):
+        pointer = uuid4()
+        self.claim.job.update(job_kind="generate_showcase", expected_showcase_id=pointer)
+
+        def handle(request):
+            if request.url.host == "property-service":
+                self.assertTrue(request.url.path.endswith("/showcase-context"))
+                self.assertEqual(request.url.params["expected_showcase_id"], str(pointer))
+                self.assertEqual(request.headers[SHOWCASE_ACCOUNT_HEADER], str(self.account))
+                return httpx.Response(200, json=self.context | {"prior_gallery_order": [str(self.photo)]})
+            self.assertNotIn(SERVICE_TOKEN_HEADER, request.headers)
+            return httpx.Response(200, content=b"too large", headers={"Content-Type": "image/png"})
+
+        reader = ShowcaseReader("http://property-service:8000", "http://s3-fixture:47122", "showcase-token",
+                                transport=httpx.MockTransport(handle))
+        evidence = reader.load(self.claim, lambda: None)
+        self.assertEqual(evidence.prior_gallery_order, (self.photo,))
+        self.assertIsNone(evidence.photos[0].content)
+
     def setUp(self):
         self.listing, self.revision, self.account, self.photo = [uuid4() for _ in range(4)]
         self.url = "http://s3-fixture:47122/example?versionId=fixture-v1&X-Amz-Signature=test"

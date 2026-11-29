@@ -54,8 +54,8 @@ class AnthropicMessages:
         self._transport = transport
 
     @classmethod
-    def from_env(cls):
-        return cls(os.getenv("ANTHROPIC_API_KEY", ""), os.getenv("ESTATEFLOW_INSPECTION_MODEL_ID", DEFAULT_MODEL))
+    def from_env(cls, model_variable="ESTATEFLOW_INSPECTION_MODEL_ID"):
+        return cls(os.getenv("ANTHROPIC_API_KEY", ""), os.getenv(model_variable, DEFAULT_MODEL))
 
     async def structured(self, system: str, content: list[dict], schema: dict, checkpoint) -> StructuredReply:
         message, metrics = await self._message({

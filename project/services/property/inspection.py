@@ -31,9 +31,9 @@ FIELDS_BY_TYPE = {
 }
 
 
-def standard_facts(revision):
+def standard_facts(revision, *, additional_fields=()):
     result = {}
-    for field in COMMON_FIELDS + FIELDS_BY_TYPE[revision["property_type"]]:
+    for field in COMMON_FIELDS + FIELDS_BY_TYPE[revision["property_type"]] + additional_fields:
         value = revision[field]
         if value is None:
             result[field] = InspectionFact(state="unknown")
@@ -66,24 +66,29 @@ def road_width(db, listing_id, revision_id):
     )
 
 
+def read_revision_facts(db, listing_id, revision_id):
+    revision = db.execute(
+        """SELECT property_type, standard_fact_evidence, vehicle_access, parking_spaces,
+                  covered_parking_spaces, has_mains_water, has_electricity, floor_area,
+                  floor_area_unit, floor_area_approximate, bedroom_count, bathroom_count,
+                  attached_bathroom_count, separate_toilet_count, construction_status, year_built,
+                  furnishing_status, land_area, land_area_unit, land_area_approximate,
+                  has_well_water, has_garden, has_boundary_wall, house_storey_count,
+                  ground_floor_bedrooms, apartment_floor_no
+           FROM property.listing_revisions WHERE listing_id=%s AND id=%s""",
+        (listing_id, revision_id),
+    ).fetchone()
+    if revision is None:
+        raise HTTPException(404, "Revision unavailable", headers=NO_STORE)
+    facts = standard_facts(revision)
+    facts["access_road_width"] = road_width(db, listing_id, revision_id)
+    return revision["property_type"], facts
+
+
 def read_evidence(account_id, listing_id, revision_id):
     with transaction() as db:
         owned_listing(db, listing_id, account_id)
-        revision = db.execute(
-            """SELECT property_type, standard_fact_evidence, vehicle_access, parking_spaces,
-                      covered_parking_spaces, has_mains_water, has_electricity, floor_area,
-                      floor_area_unit, floor_area_approximate, bedroom_count, bathroom_count,
-                      attached_bathroom_count, separate_toilet_count, construction_status, year_built,
-                      furnishing_status, land_area, land_area_unit, land_area_approximate,
-                      has_well_water, has_garden, has_boundary_wall, house_storey_count,
-                      ground_floor_bedrooms, apartment_floor_no
-               FROM property.listing_revisions WHERE listing_id=%s AND id=%s""",
-            (listing_id, revision_id),
-        ).fetchone()
-        if revision is None:
-            raise HTTPException(404, "Revision unavailable", headers=NO_STORE)
-        facts = standard_facts(revision)
-        facts["access_road_width"] = road_width(db, listing_id, revision_id)
+        property_type, facts = read_revision_facts(db, listing_id, revision_id)
         attachments = db.execute(
             """SELECT p.id, p.content_type, p.size_bytes, p.object_key, p.object_version, p.upload_status
                FROM property.revision_photos r JOIN property.photos p ON p.id=r.photo_id
@@ -96,7 +101,7 @@ def read_evidence(account_id, listing_id, revision_id):
         url=get_storage().read(row, internal=True) if row["upload_status"] == "verified" else None,
     ) for row in attachments]
     return InspectionContext(listing_id=listing_id, input_revision_id=revision_id,
-                             property_type=revision["property_type"], facts=facts, photos=photos)
+                             property_type=property_type, facts=facts, photos=photos)
 
 
 def inspection_routes(authentication: ActorAuthentication | None) -> APIRouter:

@@ -16,10 +16,13 @@ from .config import Settings
 from .db import transaction
 from .models import SubmitJob
 from .search_fixture import interpret_fixture
+from .seller_chat import seller_routes
+from .seller_workflow import configured_reply
 from . import jobs
 
 
-def build_app(settings, authentication, services, interpret_search=None, decide_chat=None):
+def build_app(settings, authentication, services, interpret_search=None, decide_chat=None, *,
+              seller_reply=configured_reply):
     app = FastAPI(title="EstateFlow Agent API")
 
     @app.middleware("http")
@@ -34,6 +37,8 @@ def build_app(settings, authentication, services, interpret_search=None, decide_
             detail = "Check the search query."
         elif request.url.path.startswith("/buyer/chats"):
             detail = "Check the chat request parameters."
+        elif "/seller-chat" in request.url.path:
+            detail = "Check the chat parameters."
         else:
             detail = "Check the job parameters."
         return JSONResponse({"detail": detail}, status_code=422)
@@ -49,6 +54,8 @@ def build_app(settings, authentication, services, interpret_search=None, decide_
     def require(request: Request):
         return authentication.require(request)
 
+    app.include_router(seller_routes(require, services, seller_reply))
+
     @app.post("/buyer/search")
     def search(command: BuyerSearchRequest, actor=Depends(require)):
         return buyer_search(settings, services, interpret_search, actor, command.query)
@@ -63,14 +70,24 @@ def build_app(settings, authentication, services, interpret_search=None, decide_
 
     @app.post("/jobs", status_code=202)
     def submit(command: SubmitJob, actor=Depends(require)):
-        services.require_revision(actor, command)
+        expected = services.require_revision(actor, command)
         with transaction(settings) as db:
-            return jobs.accept(db, settings, actor.account_id, command)
+            return jobs.accept(db, settings, actor.account_id, command, expected_showcase_id=expected)
 
     @app.get("/jobs/{job_id}")
     def get(job_id: UUID, actor=Depends(require)):
         with transaction(settings) as db:
             return jobs.status(db, job_id, actor.account_id)
+
+    @app.get("/listings/{listing_id}/showcase-job")
+    def latest_showcase(listing_id: UUID, actor=Depends(require)):
+        with transaction(settings) as db:
+            return jobs.latest_showcase(db, listing_id, actor.account_id, settings.execution_scope)
+
+    @app.get("/listings/{listing_id}/inspection-job")
+    def latest_inspection(listing_id: UUID, actor=Depends(require)):
+        with transaction(settings) as db:
+            return jobs.latest_inspection(db, listing_id, actor.account_id, settings.execution_scope)
 
     return app
 

@@ -28,7 +28,7 @@ Phase 06 supplies verified, ordered photo attachments and scoped S3 reads. Phase
 
 ## Verification
 
-Phase 8.3 passed local Compose acceptance, the live text and image checks, and GitHub Actions `EstateFlow CI` on `main` ([run 46234025877](https://github.com/BigBug-Mora/BigBug-university/actions/runs/46234025877)). [Phase 8.3 verification](phase8.3.md#local-and-ci-verification)
+Phase 8.3 passed local Compose acceptance, the live text and image checks, and GitHub Actions `EstateFlow CI` on [pull request #9](https://github.com/BigBug-Mora/BigBug-university/pull/9) and `main` ([run 46234025877](https://github.com/BigBug-Mora/BigBug-university/actions/runs/46234025877)). Live inspection remains gated until its runtime configuration is deliberately enabled. Before deployment, verify the Agent runtime grants against the target database. [Phase 8.3 verification](phase8.3.md#local-and-ci-verification)
 
 ## Phase acceptance
 

@@ -1,11 +1,13 @@
 from concurrent.futures import ThreadPoolExecutor
 from time import sleep
+from unittest.mock import patch
 from uuid import UUID, uuid4
 from project.services.agent.claims import (claim_job_attempt, renew_attempt_lease,
     complete_attempt_success, complete_attempt_failure, FencedAttempt)
 from project.services.agent.db import transaction
 from project.services.agent.executors import RunMetrics
 from project.services.agent.recovery import recover_stale_jobs_and_attempts
+from project.services.agent.rabbitmq import TASK
 from project.services.agent.worker import run_job, create_celery
 from project.services.agent.tests.support import AgentCase
 
@@ -18,6 +20,14 @@ class ClaimTests(AgentCase):
 
     def message(self, job):
         return {"job_id": job["id"], "execution_scope": self.settings.execution_scope}
+
+    def test_worker_tasks_keep_their_app_settings(self):
+        other_settings = self.settings.model_copy(update={"execution_scope": "other-worker"})
+        with create_celery(self.settings) as first, create_celery(other_settings) as second:
+            with patch("project.services.agent.worker.run_job") as run:
+                first.tasks[TASK].run({})
+                second.tasks[TASK].run({})
+        self.assertEqual([call.args[0] for call in run.call_args_list], [self.settings, other_settings])
 
     def current(self, job):
         return self.client.get("/jobs/" + job["id"], headers=self.headers).json()

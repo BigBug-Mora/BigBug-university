@@ -108,12 +108,9 @@ class FeaturedPhoto(Input):
     body: Annotated[str, Field(min_length=1, max_length=1000)]
 
 
-class SaveShowcase(Input):
+class ShowcaseContent(Input):
     gallery_photos: list[GalleryPhoto] = Field(default_factory=list, max_length=20)
     featured_photos: list[FeaturedPhoto] = Field(default_factory=list, max_length=3)
-    action_id: UUID
-    source_revision_id: UUID
-    parent_showcase_id: UUID | None = None
     headline: Annotated[str, Field(min_length=1, max_length=240)]
     description: Annotated[str, Field(min_length=1, max_length=5000)]
     highlights: list[Annotated[str, Field(min_length=1, max_length=300)]] = Field(
@@ -128,6 +125,12 @@ class SaveShowcase(Input):
                 or set(featured) - set(gallery)):
             raise ValueError("Use distinct gallery photos and feature only gallery members")
         return self
+
+
+class SaveShowcase(ShowcaseContent):
+    action_id: UUID
+    source_revision_id: UUID
+    parent_showcase_id: UUID | None = None
 
 
 class PublishListing(Input):

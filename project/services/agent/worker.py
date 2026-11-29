@@ -8,9 +8,11 @@ from celery.exceptions import SoftTimeLimitExceeded, Reject
 from sqlalchemy.exc import SQLAlchemyError
 from .config import Settings
 from .claims import claim_job_attempt, complete_attempt_success, complete_attempt_failure, FencedAttempt
+from .claims import checkpoint_showcase, complete_showcase
 from .executors import execute, PermanentFailure, TransientFailure
 from .heartbeat import Heartbeat
 from .rabbitmq import TASK, topology
+from . import showcase_delivery
 
 
 def run_job(settings, message):
@@ -25,7 +27,16 @@ def run_job(settings, message):
         return "ignored"
     try:
         with Heartbeat(settings, claim) as heartbeat:
-            outcome = execute(settings, claim, heartbeat.checkpoint)
+            output = claim.checkpointed_output
+            if output is None:
+                outcome = execute(settings, claim, heartbeat.checkpoint)
+                if outcome.deliver_showcase:
+                    checkpoint_showcase(settings, claim, outcome.output, outcome.metrics)
+                    output = outcome.output
+            if output is not None:
+                showcase_id = showcase_delivery.deliver(claim, output, heartbeat.checkpoint)
+                heartbeat.checkpoint()
+                return complete_showcase(settings, claim, showcase_id)
             heartbeat.checkpoint()
         complete_attempt_success(settings, claim, outcome.output, metrics=outcome.metrics)
         return "succeeded"
@@ -34,6 +45,8 @@ def run_job(settings, message):
     except (PermanentFailure, TransientFailure, SoftTimeLimitExceeded) as error:
         code = ("soft_timeout" if isinstance(error, SoftTimeLimitExceeded) else
                 "permanent_failure" if isinstance(error, PermanentFailure) else "transient_failure")
+        if str(error) in {"invalid_showcase_output", "showcase_delivery_unavailable"}:
+            code = str(error)
         try:
             complete_attempt_failure(settings, claim, code, permanent=isinstance(error, PermanentFailure),
                                      metrics=getattr(error, "metrics", None))
@@ -66,7 +79,7 @@ def create_celery(settings):
         broker_transport_options={"confirm_publish": True}, worker_enable_remote_control=False,
         worker_send_task_events=False, task_send_sent_event=False)
 
-    @app.task(name=TASK)
+    @app.task(name=TASK, shared=False)
     def execute_task(message):
         try:
             return run_job(settings, message)

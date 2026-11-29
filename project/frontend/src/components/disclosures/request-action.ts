@@ -15,7 +15,6 @@ export type DisclosureSubmissionResult =
 function actionStorageKey(accountId: string, listingId: string, kind: DisclosureRequestKind) {
   return `estateflow:pending-disclosure:${accountId}:${listingId}:${kind}`;
 }
-
 export function getOrCreateDisclosureActionId(
   accountId: string,
   listingId: string,
@@ -87,4 +86,3 @@ export async function submitDisclosureRequest(
     };
   }
 }
-

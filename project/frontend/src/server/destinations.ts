@@ -14,7 +14,7 @@ export function returnDestination(value: unknown, origin: string): string {
   const buyerPath = buyerReturnPath(path);
   if (buyerPath) return buyerPath;
   if (path === sellerWorkspace || path === buyerSearch) return path;
-  if (/^\/seller\/workspace\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?:\/preview)?$/i.test(path)) return path;
+  if (/^\/seller\/workspace\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?:\/(?:preview|assist))?$/i.test(path)) return path;
   const id = path.startsWith("/buyer/listings/") ? path.slice("/buyer/listings/".length) : "";
   return listingPath(id) ?? buyerSearch;
 }

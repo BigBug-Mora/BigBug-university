@@ -4,12 +4,14 @@ GRANT USAGE ON SCHEMA account TO estateflow_engagement;
 GRANT SELECT (id, cognito_issuer, cognito_subject, status),
       INSERT (id, cognito_issuer, cognito_subject)
 ON account.accounts TO estateflow_engagement;
-
 GRANT USAGE ON SCHEMA engagement TO estateflow_engagement;
 GRANT SELECT, INSERT, UPDATE (updated_at) ON engagement.conversations TO estateflow_engagement;
-GRANT SELECT, INSERT, UPDATE (status, finished_at, claim_token, claim_expires_at, attempt_no, failure_code)
+GRANT SELECT, INSERT, UPDATE (status, finished_at, claim_token, claim_expires_at, attempt_no, failure_code,
+                              seller_follow_up)
     ON engagement.turns TO estateflow_engagement;
 GRANT SELECT, INSERT ON engagement.messages TO estateflow_engagement;
+GRANT SELECT, INSERT, UPDATE (status, applied_revision_id)
+    ON engagement.seller_proposals TO estateflow_engagement;
 GRANT SELECT, INSERT, UPDATE (status) ON engagement.disclosure_requests TO estateflow_engagement;
 GRANT SELECT, INSERT ON engagement.disclosure_decisions, engagement.disclosure_grants TO estateflow_engagement;
 COMMIT;

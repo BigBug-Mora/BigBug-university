@@ -4,7 +4,11 @@
 
 ## Runtime and owned data
 
-Run a Python FastAPI application with SQLAlchemy and shared RDS PostgreSQL. Own buyer property conversations, transcripts, confirmed missing-fact inquiries, the grouped seller inbox, seller decisions, approved answers and their visibility, and buyer-specific disclosure requests and grants.
+Run a Python FastAPI application with shared RDS PostgreSQL. Own seller listing and buyer property conversations, transcripts, confirmed missing-fact inquiries, the grouped seller inbox, seller decisions, approved answers and their visibility, and buyer-specific disclosure requests and grants.
+
+## Seller listing conversations
+
+The Agent API checks current draft ownership through Property before opening a seller conversation, reading history or submitting a turn. Engagement authenticates the Agent caller and the seller's bearer. It scopes each conversation by the verified account, listing and `seller_listing` kind. Engagement owns message sequencing, client action deduplication, claim expiry and atomic reply completion. The Agent runs the turn after the claim commits. [Seller turn contract and API handoff](../../../implementation/phase-10/phase10.1.md)
 
 ## Conversations and missing facts
 
