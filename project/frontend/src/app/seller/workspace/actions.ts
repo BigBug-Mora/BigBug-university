@@ -2,6 +2,7 @@
 
 import { propertyRequest, listingPhotos, initiatePhoto, verifyPhoto } from "@/server/property";
 import { revalidatePath } from "next/cache";
+import { agentRequest, type ShowcaseJob } from "@/server/agent";
 
 const id = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const invalid = {
@@ -50,6 +51,21 @@ export async function saveDraft(
   );
 }
 
+export async function generateShowcase(listing: string, revision: string, action: string) {
+  if (!id.test(listing) || !id.test(revision) || !id.test(action)) return invalid;
+  return agentRequest<ShowcaseJob>("/jobs", {
+    job_kind: "generate_showcase",
+    listing_id: listing,
+    listing_revision_id: revision,
+    request_action_id: action,
+  });
+}
+
+export async function latestShowcaseJob(listing: string) {
+  if (!id.test(listing)) return invalid;
+  return agentRequest<ShowcaseJob | null>(`/listings/${listing}/showcase-job`);
+}
+
 export async function updateDetail(
   listing: string,
   kind: string,
@@ -93,7 +109,7 @@ export async function saveShowcase(
   },
 ) {
   if (!id.test(listing) || !id.test(payload.source_revision_id)) return invalid;
-  const result = await propertyRequest<Record<string, unknown>>(
+  const result = await propertyRequest<{ id: string }>(
     `/${listing}/showcases`,
     "POST",
     payload,

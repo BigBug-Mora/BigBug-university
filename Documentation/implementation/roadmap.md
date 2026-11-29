@@ -50,3 +50,4 @@ Build the documented four-agent marketplace for houses, apartments, and land. A 
 - Initial plan uses small, verifiable service boundaries and a detailed plan for Phase 1. Later phase plans will use the files, commands, and interfaces established by earlier phases.
 - Start shared AWS dependencies in Phase 1 and package services as they land. Reserve hosted application deployment for Phase 17, consistent with the documented development strategy.
 - On 2026-11-27, the owner standardized on a single shared `Estateflow` IAM identity (`estateflow-dev` CLI profile) and waived the two-teammate machine check for Phase 01 acceptance. Phase 15 will still rehearse the two-role seller/buyer workflow using the existing Cognito buyer and seller test accounts.
+- Apply pending shared database migrations and runtime grants after Phase 10 is complete and its changes are on `main`. [Phase 10 shared database follow-up](phase-10/phase10.md#shared-database-follow-up-on-main)

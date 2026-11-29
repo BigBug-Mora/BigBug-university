@@ -16,6 +16,7 @@ services:
     <<: *agent-test-runtime
   agent-worker:
     <<: *agent-test-runtime
+    command: ["python", "/app/showcase_worker_fixture.py"]
     volumes:
       - ./tests/fixtures/inspection_worker.py:/app/inspection_worker_fixture.py:ro
       - ./tests/fixtures/showcase_worker.py:/app/showcase_worker_fixture.py:ro

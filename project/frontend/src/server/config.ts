@@ -67,3 +67,10 @@ export function propertySettings() {
   }
   return { origin: origin("ESTATEFLOW_PROPERTY_BASE_URL"), serviceToken };
 }
+
+export function agentSettings() {
+  return {
+    origin: origin("ESTATEFLOW_AGENT_BASE_URL"),
+    serviceToken: required("ESTATEFLOW_FRONTEND_TO_AGENT_TOKEN"),
+  };
+}

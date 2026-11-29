@@ -10,6 +10,7 @@ import { PublicationControls } from "./publication-controls";
 import { GalleryEditor, type GalleryEntry, type StoryEntry } from "./gallery-editor";
 
 export function ShowcaseEditor({ state }: { state: PreviewState }) {
+  const [parentShowcase, setParentShowcase] = useState(state.showcase?.id ?? null);
   const [headline, setHeadline] = useState(state.showcase?.headline ?? "");
   const [description, setDescription] = useState(state.showcase?.description ?? "");
   const [highlights, setHighlights] = useState(state.showcase?.highlights.join("\n") ?? "");
@@ -36,13 +37,14 @@ export function ShowcaseEditor({ state }: { state: PreviewState }) {
       <form onSubmit={(event) => {
         event.preventDefault();
         void submit.run(async () => {
-          const copy = { source_revision_id: state.revision.id, parent_showcase_id: state.showcase?.id ?? null,
+          const copy = { source_revision_id: state.revision.id, parent_showcase_id: parentShowcase,
             headline, description, highlights: highlights.split("\n").map((text) => text.trim()).filter(Boolean),
             gallery_photos: activeGallery, featured_photos: activeStory };
           const action = await actionId(state.listing_id + ":showcase", copy);
           const result = await saveShowcase(state.listing_id, { ...copy, action_id: action.id });
           if (!result.ok) return submit.setMessage(result.message);
           action.complete();
+          setParentShowcase(result.data.id);
           submit.setMessage("Showcase saved.");
           router.refresh();
         });

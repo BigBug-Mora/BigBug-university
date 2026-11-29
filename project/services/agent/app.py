@@ -49,6 +49,11 @@ def build_app(settings, authentication, services):
         with transaction(settings) as db:
             return jobs.status(db, job_id, actor.account_id)
 
+    @app.get("/listings/{listing_id}/showcase-job")
+    def latest_showcase(listing_id: UUID, actor=Depends(require)):
+        with transaction(settings) as db:
+            return jobs.latest_showcase(db, listing_id, actor.account_id, settings.execution_scope)
+
     return app
 
 

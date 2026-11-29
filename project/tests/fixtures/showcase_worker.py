@@ -2,6 +2,7 @@
 
 import json
 import os
+from time import sleep
 from uuid import UUID
 
 import httpx2 as httpx
@@ -10,7 +11,7 @@ from inspection_worker_fixture import respond as inspect_photo
 from project.services.agent import inspection_workflow, showcase_delivery, showcase_workflow
 from project.services.agent.anthropic_messages import AnthropicMessages
 from project.services.agent.config import Settings
-from project.services.agent.executors import TransientFailure
+from project.services.agent.executors import REGISTRY, TransientFailure, register
 from project.services.agent.worker import create_celery
 
 
@@ -18,11 +19,13 @@ def respond(request):
     blocks = json.loads(request.content)["messages"][0]["content"]
     evidence = json.loads(blocks[0]["text"])
     town = evidence["town"]
+    if town == "Generated Review Town":
+        sleep(8)
     photos = [photo["id"] for photo in evidence["photos"]]
     usable = [photo["id"] for photo in evidence["photos"] if photo["usable"]]
     selected = ["land_area"] if "land_area" in evidence["facts"] else []
     features = [{"photo_id": photo, "supporting_fact": selected[0] if selected else None} for photo in usable[:1]]
-    output = {"headline": "property_type_and_town", "description_facts": selected,
+    output = {"headline": "property_type_and_town" if town else "property_type", "description_facts": selected,
               "highlights": selected, "gallery": photos, "featured": features}
     if town == "Invented claim":
         output["highlights"] = ["access_road_width"]
@@ -50,12 +53,18 @@ def interrupt_after_commit(claim, output, checkpoint):
 
 if __name__ == "__main__":
     settings = Settings.from_env()
-    if settings.execution_scope != "ci-showcase" or settings.executor != "showcase":
+    if (settings.execution_scope, settings.executor) not in {
+        ("ci-showcase", "showcase"), ("ci", "deterministic"), ("ci-second", "deterministic"),
+    }:
         raise SystemExit("The showcase fixture requires the disposable showcase scope")
     fixture = AnthropicMessages("fixture-only", transport=httpx.MockTransport(respond))
     showcase_workflow.configured_provider = lambda: fixture
     inspection = AnthropicMessages("fixture-only", transport=httpx.MockTransport(inspect_photo))
     inspection_workflow.configured_provider = lambda: inspection
     showcase_delivery.deliver = interrupt_after_commit
+    if settings.executor == "deterministic":
+        register("identity-fixture", "inspect_listing", REGISTRY["deterministic", "inspect_listing"])
+        register("identity-fixture", "generate_showcase", REGISTRY["showcase", "generate_showcase"])
+        settings = settings.model_copy(update={"executor": "identity-fixture"})
     create_celery(settings).worker_main(["worker", "--concurrency=1", "--loglevel=WARNING",
                                          "--without-gossip", "--without-mingle"])

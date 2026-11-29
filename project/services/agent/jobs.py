@@ -6,6 +6,22 @@ from .db import one, rows
 from .showcase_inspection import select_inspection
 
 
+def latest_showcase(db, listing, actor, scope):
+    row = one(db, """SELECT j.id,j.input_revision_id,j.status,j.failure_code,r.saved_property_showcase_id
+        FROM agent.jobs j LEFT JOIN agent.job_results r ON j.id=r.job_id AND j.status='succeeded'
+        WHERE j.listing_id=%s AND j.requested_by_account_id=%s AND j.execution_scope=%s
+          AND j.job_kind='generate_showcase'
+        ORDER BY j.created_at DESC,j.id DESC LIMIT 1""", (listing, actor, scope))
+    return dict(row) | {"error_message": failure_message(row["failure_code"])} if row else None
+
+
+def failure_message(error):
+    return {
+        "invalid_showcase_output": "The proposed showcase could not be verified against this listing. Try again.",
+        "showcase_delivery_unavailable": "The showcase is prepared. Delivery will retry automatically.",
+    }.get(error, "The job could not complete. Retry or review its inputs." if error else None)
+
+
 def status(db, job, actor):
     result = one(db, """SELECT id,job_kind,listing_id,input_revision_id,execution_scope,status,
                         available_at,failure_code,created_at,finished_at FROM agent.jobs
@@ -18,14 +34,10 @@ def status(db, job, actor):
     if result["status"] == "succeeded":
         output = one(db, "SELECT validated_output,saved_property_showcase_id FROM agent.job_results WHERE job_id=%s", (job,))
     error = result["failure_code"]
-    message = {
-        "invalid_showcase_output": "The proposed showcase could not be verified against this listing. Try again.",
-        "showcase_delivery_unavailable": "The showcase is prepared. Delivery will retry automatically.",
-    }.get(error, "The job could not complete. Retry or review its inputs." if error else None)
     return dict(result) | {"attempt_count": len(attempts), "attempts": [dict(row) for row in attempts],
                            "validated_output": output["validated_output"] if output else None,
                            "saved_property_showcase_id": output["saved_property_showcase_id"] if output else None,
-                           "error_code": error, "error_message": message}
+                           "error_code": error, "error_message": failure_message(error)}
 
 
 def accept(db, settings, actor, command, *, expected_showcase_id=None):

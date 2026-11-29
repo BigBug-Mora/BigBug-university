@@ -15,6 +15,12 @@ Let a signed-in owner describe a house, apartment or plot, review typed proposal
 - Seller turns use complete replies and owner-scoped status polling for background jobs. Reuse compatible Engagement turn primitives with the teammate working on Phases 11–12. Buyer search and Property Chat remain owned by those phases.
 - Phase 13 owns grouped inquiries and Share answer. Phase 14 owns disclosure requests and grants. Onboarding writes seller-confirmed draft changes through Property.
 
+## Shared database follow-up on main
+
+- [ ] After Phase 10 is finished and its changes are on `main`, use the migration-owner connection to apply Alembic through the merged head on shared RDS. Include migration `0003` for showcase delivery and any Phase 10 migrations in that head. Reapply `infra/aws/grant-agent-runtime.sql` so the Agent can record saved showcase IDs. Check the target database with `python -m alembic -c project/alembic.ini current --check-heads` and verify the merged runtime grants before enabling the shared workflows. [Database and runtime setup](../../../infra/runbooks/background-jobs-cutover.md#database-and-runtime-setup)
+
+The owner deferred this shared operation until the Phase 10 handoff on `main`. Use disposable PostgreSQL for phase acceptance.
+
 ## Phase acceptance
 
 Run `python project/tests/integration/identity_acceptance.py` with fictional fixtures for all three property types. Verify the seller can describe a property, confirm a proposed edit, reopen the saved revision, inspect or skip suggestions, and review a generated showcase. Check a stale proposal and another owner's session through the same service boundaries.

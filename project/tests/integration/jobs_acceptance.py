@@ -345,6 +345,13 @@ class JobsStackTest(unittest.TestCase):
         original = self.wait(committed_showcase)
         result = self.completed(job, origin)
         self.assertEqual(result["saved_property_showcase_id"], original["id"])
+        status_path = f"/listings/{draft['listing_id']}/showcase-job"
+        latest = self.checked(self.client.get(origin + status_path, headers=self.headers))
+        self.assertEqual(latest["id"], job["id"])
+        self.assertEqual(latest["saved_property_showcase_id"], original["id"])
+        other = self.headers | {"Authorization": "Bearer " + access_token(self.client, "second-seller")}
+        self.assertIsNone(self.checked(self.client.get(origin + status_path, headers=other)))
+        self.assertIsNone(self.checked(self.client.get(API + status_path, headers=self.headers)))
         self.assertEqual(result["attempt_count"], 4)
         self.assertEqual(result["attempts"][0]["status"], "expired")
         self.assertEqual(self.row("SELECT count(*) AS n FROM agent.runs WHERE job_id=%s AND model_id IS NOT NULL",

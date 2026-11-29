@@ -42,7 +42,10 @@ export default async function ListingPage({
         <>
           <h1>{draft.data.revision.property_type} draft</h1>
           <Editor
+            key={listingId + ":" + actor.accountId}
             listing={listingId}
+            account={actor.accountId}
+            showcase={preview.ok ? preview.data.showcase?.id ?? null : null}
             revision={draft.data.revision}
             photos={photos.ok ? photos.data : []}
             attached={draft.data.photos?.map((photo) => photo.photo_id) ?? []}

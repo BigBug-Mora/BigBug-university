@@ -8,7 +8,7 @@ Give a seller an editable showcase generated for one saved revision. Phase 4 sup
 
 - [x] [9.1 · Revision evidence and result delivery](phase9.1.md). Property owns the publishable evidence projection and the atomic operation that saves a generated showcase.
 - [x] [9.2 · Generation and durable recovery](phase9.2.md). Agent owns the generate_showcase executor, validation and recovery through its existing job registry.
-- [ ] [9.3 · Seller editor and publication](phase9.3.md). Frontend owns generation, status recovery and review in the existing seller workspace.
+- [x] [9.3 · Seller editor and publication](phase9.3.md). Frontend owns generation, status recovery and review in the existing seller workspace.
 
 ## Decision log
 
