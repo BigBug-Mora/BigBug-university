@@ -109,6 +109,11 @@ services:
       retries: 30
   agent-api:
     <<: *agent-runtime
+    environment:
+      <<: *agent-environment
+      ESTATEFLOW_SELLER_LIVE_ENABLED: ${ESTATEFLOW_SELLER_LIVE_ENABLED:-0}
+      ESTATEFLOW_SELLER_MODEL_ID: ${ESTATEFLOW_SELLER_MODEL_ID:-claude-haiku-5-5}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     ports:
       - "127.0.0.1:8002:8000"
     depends_on:

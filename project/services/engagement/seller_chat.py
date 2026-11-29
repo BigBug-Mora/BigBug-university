@@ -8,6 +8,7 @@ from fastapi import HTTPException
 from psycopg.rows import dict_row
 
 from project.shared.seller_chat import Claim, Conversation, HISTORY_PAGE_SIZE, History, Message, TurnResult
+from . import seller_proposals as proposals
 
 
 class SellerChatStore:
@@ -41,14 +42,21 @@ class SellerChatStore:
             require_scope(db, account, listing, conversation)
             rows = db.execute("""
                 SELECT m.turn_id, m.sequence_no, m.message_kind AS kind,
-                       m.body, t.status AS turn_status
+                       m.body, t.status AS turn_status,
+                       CASE WHEN m.message_kind='agent_reply' THEN t.seller_follow_up END AS follow_up,
+                       to_jsonb(p) - 'conversation_id' AS proposal
                 FROM engagement.messages m JOIN engagement.turns t
                     ON (t.conversation_id, t.id) = (m.conversation_id, m.turn_id)
+                LEFT JOIN engagement.seller_proposals p
+                    ON (p.conversation_id, p.turn_id) = (t.conversation_id, t.id)
+                    AND m.message_kind='agent_reply'
                 WHERE m.conversation_id=%s AND (%s::bigint IS NULL OR m.sequence_no < %s)
                   AND m.message_kind IN ('user_text', 'agent_reply')
                 ORDER BY m.sequence_no DESC LIMIT %s
             """, (conversation, before, before, HISTORY_PAGE_SIZE + 1)).fetchall()
         page = rows[:HISTORY_PAGE_SIZE]
+        for row in page:
+            row["proposal"] = proposals.from_row(row["proposal"], listing)
         return History(conversation_id=conversation, messages=[Message(**row) for row in reversed(page)],
                        next_before=page[-1]["sequence_no"] if len(rows) > HISTORY_PAGE_SIZE else None)
 
@@ -56,18 +64,22 @@ class SellerChatStore:
         with self.transaction() as db:
             require_scope(db, account, listing, conversation, lock=True)
             existing = db.execute("""
-                SELECT t.id, t.status, u.body AS submitted, a.body AS reply
+                SELECT t.id, t.status, u.body AS submitted, a.body AS reply, t.seller_follow_up,
+                       to_jsonb(p) - 'conversation_id' AS proposal
                 FROM engagement.turns t
                 JOIN engagement.messages u ON (u.conversation_id, u.turn_id)=(t.conversation_id,t.id)
                     AND u.message_kind='user_text'
                 LEFT JOIN engagement.messages a ON (a.conversation_id, a.turn_id)=(t.conversation_id,t.id)
                     AND a.message_kind='agent_reply'
+                LEFT JOIN engagement.seller_proposals p ON (p.conversation_id,p.turn_id)=(t.conversation_id,t.id)
                 WHERE t.conversation_id=%s AND t.client_action_id=%s
             """, (conversation, command.client_action_id)).fetchone()
             if existing and existing["submitted"] != command.text:
                 raise HTTPException(409, "Action already used for different text")
             if existing and existing["status"] == "completed":
-                return Claim(turn_id=existing["id"], status="completed", reply=existing["reply"])
+                return Claim(turn_id=existing["id"], status="completed", reply=existing["reply"],
+                             proposal=proposals.from_row(existing["proposal"], listing),
+                             follow_up=existing["seller_follow_up"])
 
             latest = db.execute("""
                 SELECT t.id, t.status, t.lease_until > clock_timestamp() AS active
@@ -101,7 +113,15 @@ class SellerChatStore:
                     claim_token=%s, lease_until=clock_timestamp()+interval '30 seconds'
                 WHERE conversation_id=%s AND id=%s
             """, (token, conversation, turn_id))
-            return Claim(turn_id=turn_id, status="running", claim_token=token)
+            previous = db.execute("""
+                SELECT t.seller_follow_up
+                FROM engagement.messages m JOIN engagement.turns t
+                    ON (m.conversation_id, m.turn_id)=(t.conversation_id,t.id)
+                WHERE m.conversation_id=%s AND m.message_kind='agent_reply' AND t.status='completed'
+                ORDER BY m.sequence_no DESC LIMIT 1
+            """, (conversation,)).fetchone()
+            return Claim(turn_id=turn_id, status="running", claim_token=token,
+                         previous_follow_up=previous["seller_follow_up"] if previous else None)
 
     def finish(self, account, listing, conversation, turn_id, command):
         with self.transaction() as db:
@@ -109,17 +129,34 @@ class SellerChatStore:
             status = "failed" if command.reply is None else "completed"
             updated = db.execute("""
                 UPDATE engagement.turns SET status=%s, finished_at=clock_timestamp(),
-                    claim_token=NULL, lease_until=NULL
+                    claim_token=NULL, lease_until=NULL, seller_follow_up=%s
                 WHERE conversation_id=%s AND id=%s AND status='running'
                   AND claim_token=%s AND lease_until > clock_timestamp()
                 RETURNING id
-            """, (status, conversation, turn_id, command.claim_token)).fetchone()
+            """, (status, command.follow_up, conversation, turn_id, command.claim_token)).fetchone()
             if updated is None:
                 raise HTTPException(409, "Turn claim is no longer current")
             if command.reply is not None:
                 append_message(db, conversation, turn_id, "agent_reply", command.reply)
-                return TurnResult(turn_id=turn_id, status="completed", reply=command.reply)
+                proposal = proposals.create(db, listing, conversation, turn_id, command.proposal) if command.proposal else None
+                return TurnResult(turn_id=turn_id, status="completed", reply=command.reply,
+                                  proposal=proposal, follow_up=command.follow_up)
             return None
+
+    def get_proposal(self, account, listing, conversation, proposal):
+        with self.transaction() as db:
+            require_scope(db, account, listing, conversation)
+            return proposals.get(db, listing, conversation, proposal)
+
+    def decide_proposal(self, account, listing, conversation, proposal, command):
+        with self.transaction() as db:
+            require_scope(db, account, listing, conversation)
+            return proposals.decide(db, listing, conversation, proposal, command.decision)
+
+    def finalize_proposal(self, account, listing, conversation, proposal, command):
+        with self.transaction() as db:
+            require_scope(db, account, listing, conversation)
+            return proposals.finalize(db, listing, conversation, proposal, command)
 
 
 def require_scope(db, account, listing, conversation, *, lock=False):

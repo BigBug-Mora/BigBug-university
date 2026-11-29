@@ -11,11 +11,12 @@ from .clients import Authentication, Services
 from .config import Settings
 from .db import transaction
 from .models import SubmitJob
-from .seller_chat import preparation_reply, seller_routes
+from .seller_chat import seller_routes
+from .seller_workflow import configured_reply
 from . import jobs
 
 
-def build_app(settings, authentication, services, *, seller_reply=preparation_reply):
+def build_app(settings, authentication, services, *, seller_reply=configured_reply):
     app = FastAPI(title="EstateFlow Agent API")
 
     @app.middleware("http")

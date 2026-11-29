@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 
 from project.services.agent.app import build_app
 from project.services.agent.clients import Authentication, Services
+from project.services.agent.seller_workflow import SellerReply, preparation_reply
 from project.services.engagement.accounts import AccountStore
 from project.services.engagement.app import build_app as engagement_app
 from project.services.engagement.seller_chat import SellerChatStore
@@ -22,7 +23,7 @@ from project.shared.service_auth import SERVICE_TOKEN_HEADER, ServiceAuthenticat
 from project.tests.fixtures.identity_provider import CLIENT_ID, IdentityFixture
 
 
-class SellerChatTests(unittest.TestCase):
+class SellerChatFixture(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.identity = cls.enterClassContext(IdentityFixture())
@@ -47,11 +48,14 @@ class SellerChatTests(unittest.TestCase):
             verifier, ServiceAuthenticator({"frontend": "front-property", "agent": "agent-property"}), Resolver(),
         ))))
         self.drop_finish = False
+        self.drop_apply = False
         self.contexts = []
         self.entered = Event()
         self.release = Event()
         self.block = False
         self.fail = False
+        self.use_workflow = False
+        self.provider = None
 
         def forward(request):
             target = self.engagement if request.url.host == "engagement" else self.property
@@ -60,16 +64,21 @@ class SellerChatTests(unittest.TestCase):
             if self.drop_finish and request.url.path.endswith("/finish"):
                 self.drop_finish = False
                 raise httpx.ReadError("fixture lost the committed response")
+            if self.drop_apply and request.url.path.endswith("/apply"):
+                self.drop_apply = False
+                raise httpx.ReadError("fixture lost the committed Property reply")
             return httpx.Response(response.status_code, content=response.content)
 
-        async def reply(context):
+        async def reply(context, text, follow_up):
             self.contexts.append(context)
+            if self.use_workflow:
+                return await preparation_reply(context, text, follow_up, provider=self.provider)
             self.entered.set()
             if self.block:
                 await asyncio.to_thread(self.release.wait, 6)
             if self.fail:
                 raise RuntimeError("fixture handler failed")
-            return "Describe the rooms and access."
+            return SellerReply("Describe the rooms and access.")
 
         services = Services("http://engagement", "http://property", "from-agent", "agent-property",
                             httpx.MockTransport(forward))
@@ -83,18 +92,19 @@ class SellerChatTests(unittest.TestCase):
         self.revision = draft["revision"]["id"]
         self.base = f"/listings/{self.listing}/seller-chat"
 
-    def create_draft(self):
+    def create_draft(self, **fields):
         response = self.property.post("/listings", headers={
             "Authorization": self.owner, SERVICE_TOKEN_HEADER: "front-property",
         }, json={"create_action_id": str(uuid4()), "draft": {
             "property_type": "house", "bedroom_count": 0, "vehicle_access": False,
-            "town": "42 Fictional Lane",
+            "town": "42 Fictional Lane", **fields,
         }})
         self.assertEqual(response.status_code, 200, response.text)
         return response.json()
 
-    def open_chat(self):
-        response = self.agent.post(self.base, headers=self.headers)
+    def open_chat(self, listing=None):
+        base = self.base if listing is None else f"/listings/{listing}/seller-chat"
+        response = self.agent.post(base, headers=self.headers)
         self.assertEqual(response.status_code, 200, response.text)
         return response.json()["conversation_id"]
 
@@ -102,6 +112,9 @@ class SellerChatTests(unittest.TestCase):
         base = self.base if listing is None else f"/listings/{listing}/seller-chat"
         return self.agent.post(f"{base}/{conversation}/turns", headers=self.headers,
                                json={"client_action_id": action or str(uuid4()), "text": text})
+
+
+class SellerChatTests(SellerChatFixture):
 
     def test_lost_completion_response_replays_and_history_is_paginated(self):
         with ThreadPoolExecutor(max_workers=2) as pool:

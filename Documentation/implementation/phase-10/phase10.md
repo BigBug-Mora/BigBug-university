@@ -7,7 +7,7 @@ Let a signed-in owner describe a house, apartment or plot, review typed proposal
 ## Progress and ownership
 
 - [x] [10.1 · Listing-scoped seller turns](phase10.1.md). Engagement owns seller_listing history. Agent API owns authenticated interactive execution for a verified seller draft.
-- [ ] [10.2 · Fact proposals and confirmation](phase10.2.md). Agent API owns a bounded LangGraph seller workflow. Property owns typed draft validation and saving confirmed changes.
+- [x] [10.2 · Fact proposals and confirmation](phase10.2.md). Agent API owns a bounded LangGraph seller workflow. Property owns typed draft validation and saving confirmed changes.
 - [ ] [10.3 · Workspace and specialist handoffs](phase10.3.md). Frontend owns seller conversation, proposal review and navigation back to the existing editor.
 
 ## Decision log

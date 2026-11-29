@@ -112,10 +112,19 @@ class JobsStackTest(unittest.TestCase):
         command = {"client_action_id": str(uuid4()), "text": "The plot is about ten perches."}
         result = self.checked(self.client.post(path + "/turns", headers=self.headers, json=command))
         self.assertEqual(result["status"], "completed")
-        self.assertIn("plot area", result["reply"])
+        proposal = result["proposal"]
+        self.assertEqual(proposal["status"], "pending")
+        self.assertEqual(proposal["changes"][0]["field"], "land_area")
+        self.assertTrue(proposal["changes"][0]["approximate"])
         self.assertEqual(self.checked(self.client.post(path + "/turns", headers=self.headers, json=command)), result)
+        decision = f"{path}/proposals/{proposal['id']}/decision"
+        confirmed = self.checked(self.client.post(decision, headers=self.headers, json={"decision": "confirm"}))
+        self.assertEqual(confirmed["status"], "confirmed")
+        self.assertEqual(self.checked(self.client.post(decision, headers=self.headers,
+                                                       json={"decision": "confirm"})), confirmed)
         messages = self.checked(self.client.get(path, headers=self.headers))["messages"]
         self.assertEqual([message["body"] for message in messages], [command["text"], result["reply"]])
+        self.assertEqual(messages[1]["proposal"], confirmed)
         buyer = access_token(self.client, "buyer")
         self.assertEqual(self.client.get(path, headers=self.headers | {
             "Authorization": "Bearer " + buyer,

@@ -4,9 +4,10 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import HTTPException, Request
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import Field, ValidationError, model_validator
 
 from .inspection_context import InspectionFact
+from .seller_proposals import FollowUp, Proposal, ProposedChanges, SellerModel
 
 
 PREPARATION_PATH = "/internal/listings/{listing_id}/seller-preparation"
@@ -16,8 +17,7 @@ Text = Annotated[str, Field(min_length=1, max_length=1000)]
 TurnState = Literal["pending", "running", "completed", "failed"]
 
 
-class ChatModel(BaseModel):
-    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
+ChatModel = SellerModel
 
 
 class Preparation(ChatModel):
@@ -25,6 +25,7 @@ class Preparation(ChatModel):
     revision_id: UUID
     property_type: Literal["house", "apartment", "land"]
     facts: dict[str, InspectionFact]
+    price_area_unit: str | None = None
 
 
 class Conversation(ChatModel):
@@ -37,6 +38,8 @@ class Message(ChatModel):
     kind: Literal["user_text", "agent_reply"]
     turn_status: TurnState
     body: Text = Field(repr=False)
+    proposal: Proposal | None = None
+    follow_up: FollowUp | None = None
 
 
 class History(Conversation):
@@ -53,19 +56,30 @@ class TurnResult(ChatModel):
     turn_id: UUID
     status: Literal["running", "completed"]
     reply: Text | None = Field(default=None, repr=False)
+    proposal: Proposal | None = None
+    follow_up: FollowUp | None = None
 
 
 class Claim(TurnResult):
     claim_token: UUID | None = Field(default=None, repr=False)
+    previous_follow_up: FollowUp | None = None
 
 
 class FinishTurn(ChatModel):
     claim_token: UUID = Field(repr=False)
     reply: Text | None = Field(default=None, repr=False)
+    proposal: ProposedChanges | None = None
+    follow_up: FollowUp | None = None
+
+    @model_validator(mode="after")
+    def completed_metadata(self):
+        if self.reply is None and (self.proposal is not None or self.follow_up is not None):
+            raise ValueError("Review metadata requires a saved reply")
+        return self
 
 
 async def read_chat_body(request: Request, model):
-    if request.headers.get("content-type", "").split(";", 1)[0].lower() != "application/json":
+    if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
         raise HTTPException(415, "Expected JSON")
     body = bytearray()
     async for chunk in request.stream():

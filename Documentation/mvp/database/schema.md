@@ -124,6 +124,7 @@ CREATE TABLE property.listing_revisions (
     -- or a qualifier. Measurement values and approximation flags stay above.
     standard_fact_evidence   jsonb NOT NULL DEFAULT '{}'
                              CHECK (jsonb_typeof(standard_fact_evidence) = 'object'),
+    seller_proposal_id       uuid,
 
     UNIQUE (listing_id, id),
     UNIQUE (listing_id, revision_no),
@@ -179,6 +180,9 @@ CREATE TABLE property.listing_revisions (
 ALTER TABLE property.listings
     ADD FOREIGN KEY (id, current_draft_revision_id)
     REFERENCES property.listing_revisions(listing_id, id);
+
+CREATE UNIQUE INDEX listing_revision_seller_proposal
+ON property.listing_revisions (listing_id, seller_proposal_id) WHERE seller_proposal_id IS NOT NULL;
 
 -- ============================================================
 -- 3. VERSIONED PROPERTY FACTS
@@ -546,6 +550,7 @@ CREATE TABLE engagement.turns (
     finished_at       timestamptz,
     claim_token       uuid,
     lease_until       timestamptz,
+    seller_follow_up  varchar(32),
 
     UNIQUE (conversation_id, client_action_id),
     UNIQUE (conversation_id, id),
@@ -578,6 +583,22 @@ CREATE TABLE engagement.messages (
         (message_kind IN ('share_card', 'inquiry_status',
                           'shared_answer', 'disclosure_status') AND body IS NULL)
     )
+);
+
+CREATE TABLE engagement.seller_proposals (
+    id                  uuid PRIMARY KEY,
+    conversation_id     uuid NOT NULL,
+    turn_id             uuid NOT NULL,
+    base_revision_id    uuid NOT NULL,
+    changes             jsonb NOT NULL CHECK (
+        jsonb_typeof(changes) = 'array' AND jsonb_array_length(changes) BETWEEN 1 AND 8
+    ),
+    status              varchar(12) NOT NULL DEFAULT 'pending'
+                        CHECK (status IN ('pending', 'applying', 'confirmed', 'rejected', 'stale')),
+    applied_revision_id uuid,
+    UNIQUE (conversation_id, turn_id),
+    FOREIGN KEY (conversation_id, turn_id) REFERENCES engagement.turns (conversation_id, id),
+    CHECK ((status = 'confirmed') = (applied_revision_id IS NOT NULL))
 );
 
 -- ============================================================

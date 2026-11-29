@@ -14,6 +14,7 @@ from project.services.engagement.seller_chat import SellerChatStore
 from project.shared.cognito import CognitoVerifier, InvalidAccessToken, VerificationUnavailable
 from project.shared.service_auth import SERVICE_TOKEN_HEADER, ServiceAuthenticator
 from project.shared.seller_chat import Claim, Conversation, Cursor, FinishTurn, History, SubmitTurn, TurnResult, read_chat_body
+from project.shared.seller_proposals import Decision, FinalizeProposal, Proposal
 
 
 NO_STORE = {"Cache-Control": "no-store"}
@@ -99,6 +100,23 @@ def build_app(
         def finish(listing_id: UUID, conversation_id: UUID, turn_id: UUID, account=Depends(require_agent),
                    command=Depends(finish_body)) -> TurnResult | None:
             return seller_chat.finish(account, listing_id, conversation_id, turn_id, command)
+
+        proposal_path = base + "/{conversation_id}/proposals/{proposal_id}"
+
+        @app.get(proposal_path)
+        def get_proposal(listing_id: UUID, conversation_id: UUID, proposal_id: UUID,
+                         account=Depends(require_agent)) -> Proposal:
+            return seller_chat.get_proposal(account, listing_id, conversation_id, proposal_id)
+
+        @app.post(proposal_path + "/decision")
+        def decide_proposal(listing_id: UUID, conversation_id: UUID, proposal_id: UUID,
+                            command: Decision, account=Depends(require_agent)) -> Proposal:
+            return seller_chat.decide_proposal(account, listing_id, conversation_id, proposal_id, command)
+
+        @app.post(proposal_path + "/finalize")
+        def finalize_proposal(listing_id: UUID, conversation_id: UUID, proposal_id: UUID,
+                              command: FinalizeProposal, account=Depends(require_agent)) -> Proposal:
+            return seller_chat.finalize_proposal(account, listing_id, conversation_id, proposal_id, command)
 
     return app
 

@@ -6,6 +6,8 @@
 
 Load the authorized seller draft from [Property service](../property-service/property-service.md). Extract structured proposals from seller input, keep unanswered fields unknown, and retain source and uncertainty. Ask for type-specific details where helpful. Submit seller-confirmed edits through the property boundary.
 
+Engagement saves the exact proposal with the originating turn and base revision. Confirmation sends the stored patch through Property's typed draft save. Property returns the originally applied revision on retry and rejects an unapplied proposal if the base revision has changed. [Seller proposal API and review states](../../../implementation/phase-10/phase10.2.md)
+
 Request a [Property Inspector](../agent-worker/property-inspector-agent.md) job for the current draft and photos. Present the findings as an optional checklist. For example, suggest a clearer entrance photo or a missing kitchen photo without making it a condition for publishing. Request a [Property Showcase Creator](../agent-worker/property-showcase-creator-agent.md) job with the approved publishable facts and relevant findings. Show the editable result and offer the separate owner review and publication action. Publication belongs to Property service.
 
 ## Seller inbox

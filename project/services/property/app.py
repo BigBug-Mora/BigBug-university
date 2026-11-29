@@ -12,8 +12,10 @@ from project.services.property.engagement import EngagementResolver
 from project.services.property.inspection import inspection_routes, read_revision_facts
 from project.services.property.showcase_jobs import showcase_job_routes
 from project.services.property.routes import listing_routes, published_routes
+from project.services.property.seller_proposals import proposal_routes
 from project.services.property.database import owned_listing, transaction
 from project.shared.cognito import CognitoVerifier
+from project.shared.inspection_context import InspectionFact
 from project.shared.service_auth import ServiceAuthenticator
 from project.shared.seller_chat import PREPARATION_PATH, Preparation
 
@@ -30,6 +32,7 @@ def build_app(authentication: ActorAuthentication | None = None) -> FastAPI:
         response = await call_next(request)
         if (request.url.path.split("/", 2)[1:2] in (["listings"], ["published-listings"])
                 or request.url.path.endswith(("/inspection-context", "/showcase-context", "/seller-preparation"))
+                or "/seller-preparation/proposals/" in request.url.path
                 or "/showcase-results/" in request.url.path):
             response.headers.update(NO_STORE)
         return response
@@ -84,12 +87,28 @@ def build_app(authentication: ActorAuthentication | None = None) -> FastAPI:
             listing = owned_listing(db, listing_id, actor.account_id)
             revision_id = listing["current_draft_revision_id"]
             property_type, facts = read_revision_facts(db, listing_id, revision_id)
-        return Preparation(listing_id=listing_id, revision_id=revision_id, property_type=property_type, facts=facts)
+            price = db.execute("""
+                SELECT entered_price, currency, price_area_unit, price_negotiable, standard_fact_evidence
+                FROM property.listing_revisions WHERE listing_id=%s AND id=%s
+            """, (listing_id, revision_id)).fetchone()
+        for key in ("entered_price", "price_negotiable"):
+            value = price[key]
+            if value is None:
+                facts[key] = InspectionFact(state="unknown")
+            else:
+                evidence = price["standard_fact_evidence"].get(key, {})
+                facts[key] = InspectionFact(state="known", source_kind="seller",
+                    value=str(value) if key == "entered_price" else value,
+                    unit=price["currency"] if key == "entered_price" else None,
+                    approximate=evidence.get("approximate"))
+        return Preparation(listing_id=listing_id, revision_id=revision_id, property_type=property_type, facts=facts,
+                           price_area_unit=price["price_area_unit"])
 
     app.include_router(listing_routes(require_frontend_actor))
     app.include_router(published_routes(require_frontend_actor))
     app.include_router(inspection_routes(authentication))
     app.include_router(showcase_job_routes(authentication))
+    app.include_router(proposal_routes(authentication))
     return app
 
 

@@ -9,6 +9,7 @@ from pydantic import ValidationError
 from project.shared.cognito import InvalidAccessToken, VerificationUnavailable
 from project.shared.service_auth import SERVICE_TOKEN_HEADER
 from project.shared.seller_chat import PREPARATION_PATH, Preparation
+from project.shared.seller_proposals import APPLY_PROPOSAL_PATH, VALIDATE_PROPOSAL_PATH, AppliedProposal
 
 
 @dataclass(frozen=True)
@@ -37,8 +38,10 @@ class Services:
                 }) as response:
                     if response.status_code in (401, 403, 404):
                         raise HTTPException(response.status_code, "Resource unavailable")
-                    if response.status_code == 409 and "/seller-chat" in path:
+                    if response.status_code == 409 and ("/seller-chat" in path or "/seller-preparation/proposals/" in path):
                         raise HTTPException(409, "Chat action conflicts with current state")
+                    if response.status_code == 422 and "/seller-preparation/proposals/" in path:
+                        raise HTTPException(422, "Check the proposed facts")
                     encoding = response.headers.get("Content-Encoding", "identity").lower()
                     if response.status_code != 200 or encoding != "identity":
                         raise HTTPException(503, "Service unavailable")
@@ -71,6 +74,19 @@ class Services:
         if context.listing_id != listing_id:
             raise HTTPException(503, "Service unavailable")
         return context
+
+    def validate_proposal(self, actor, listing_id, proposal):
+        path = VALIDATE_PROPOSAL_PATH.format(listing_id=listing_id)
+        result = self.call(self.property, path, actor.authorization, self.property_token, "POST",
+                           body=proposal.model_dump(mode="json"))
+        parse_response(None, result)
+
+    def apply_proposal(self, actor, proposal):
+        path = APPLY_PROPOSAL_PATH.format(listing_id=proposal.listing_id, proposal_id=proposal.id)
+        body = proposal.model_dump(mode="json", include={"base_revision_id", "changes"})
+        return parse_response(AppliedProposal, self.call(
+            self.property, path, actor.authorization, self.property_token, "POST", body=body,
+        ))
 
     def require_revision(self, actor, command):
         showcase = command.job_kind == "generate_showcase"
