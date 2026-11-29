@@ -48,6 +48,9 @@ Documentation/                 Team design references
     phase-12/
       phase12.md
       phase12.1.md ... phase12.4.md
+    phase-13/
+      phase13.md
+      phase13.1.md ... phase13.4.md
     phase-14/
       phase14.md
       phase14.1.md ... phase14.4.md
