@@ -1,25 +1,26 @@
 """Seller-owned upload registration, verification, and recoverable upload states."""
 
 import re
-from typing import Annotated, Literal
+from typing import Annotated
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.encoders import jsonable_encoder
 from pydantic import Field, StrictInt, model_validator
+from project.shared.inspection_context import MAX_PHOTO_BYTES, PhotoContentType
 
 from .database import owned_listing, transaction
 from .models import Input
 from .storage import MissingObject, get_storage
 
-MAX_BYTES = 10_485_760
+MAX_BYTES = MAX_PHOTO_BYTES
 EXTENSIONS = {"image/jpeg": {"jpg", "jpeg"}, "image/png": {"png"}, "image/webp": {"webp"}}
 
 
 class Upload(Input):
     upload_action_id: UUID
     filename: Annotated[str, Field(min_length=1, max_length=200)]
-    content_type: Literal["image/jpeg", "image/png", "image/webp"]
+    content_type: PhotoContentType
     size_bytes: Annotated[StrictInt, Field(ge=1, le=MAX_BYTES)]
 
     @model_validator(mode="after")

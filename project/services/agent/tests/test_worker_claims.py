@@ -4,6 +4,7 @@ from uuid import UUID, uuid4
 from project.services.agent.claims import (claim_job_attempt, renew_attempt_lease,
     complete_attempt_success, complete_attempt_failure, FencedAttempt)
 from project.services.agent.db import transaction
+from project.services.agent.executors import RunMetrics
 from project.services.agent.recovery import recover_stale_jobs_and_attempts
 from project.services.agent.worker import run_job, create_celery
 from project.services.agent.tests.support import AgentCase
@@ -43,11 +44,13 @@ class ClaimTests(AgentCase):
         job = self.submit()
         old = claim_job_attempt(self.settings, UUID(job["id"]), "old")
         sleep(1.1)
+        metrics = RunMetrics("fixture-model", 2, 3, 4)
         for operation in (lambda: renew_attempt_lease(self.settings, old),
-                          lambda: complete_attempt_success(self.settings, old, {"late": True}),
-                          lambda: complete_attempt_failure(self.settings, old, "late")):
+                          lambda: complete_attempt_success(self.settings, old, {"late": True}, metrics=metrics),
+                          lambda: complete_attempt_failure(self.settings, old, "late", metrics=metrics)):
             with self.assertRaises(FencedAttempt):
                 operation()
+        self.assertIsNone(self.row("SELECT model_id FROM agent.runs WHERE id=%s", (old.attempt["run_id"],))["model_id"])
         replacement = claim_job_attempt(self.settings, UUID(job["id"]), "new")
         self.assertEqual(replacement.attempt["attempt_no"], 2)
         with self.assertRaises(FencedAttempt):
@@ -137,7 +140,7 @@ class ClaimTests(AgentCase):
     def test_registered_showcase_executor_uses_same_claim_and_result_path(self):
         from project.services.agent.executors import register, REGISTRY
         name = "fixture-" + uuid4().hex
-        register(name, "generate_showcase", lambda claim, checkpoint: {"registered": True})
+        register(name, "generate_showcase", lambda settings, claim, checkpoint: {"registered": True})
         self.addCleanup(REGISTRY.pop, (name, "generate_showcase"))
         settings = self.settings.model_copy(update={"executor": name})
         job = self.submit(self.command(job_kind="generate_showcase"))

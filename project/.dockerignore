@@ -2,6 +2,7 @@
 !shared/
 !shared/cognito.py
 !shared/service_auth.py
+!shared/inspection_context.py
 !shared/requirements-auth.txt
 !services/
 !services/property/
