@@ -1,5 +1,6 @@
 """Run frontend, identity, listing and photo acceptance on a disposable stack."""
 
+import argparse
 import os
 from pathlib import Path
 import subprocess
@@ -77,30 +78,50 @@ def wait_for_frontend():
     raise RuntimeError("Frontend did not become ready.")
 
 
+def reset_stack():
+    run(*COMPOSE, "down", "--volumes", "--timeout", "5", timeout=45)
+
+
+def prepare_database(python):
+    run(*COMPOSE, "up", "-d", "--wait", "db")
+    run(python, "-m", "alembic", "-c", "project/alembic.ini", "upgrade", "head")
+    psql("postgres", script="provision-engagement-runtime.sql")
+    psql("postgres",
+         "-c", "ALTER ROLE estateflow_engagement PASSWORD 'disposable-engagement'",
+         "-c", "REVOKE CONNECT, TEMPORARY ON DATABASE estateflow_test FROM PUBLIC")
+    psql("estateflow_migrator", script="grant-engagement-runtime.sql")
+    psql("postgres", script="provision-property-runtime.sql")
+    psql("postgres", "-c", "ALTER ROLE estateflow_property PASSWORD 'disposable-property'")
+    psql("estateflow_migrator", script="grant-property-runtime.sql")
+    psql("postgres", script="provision-agent-runtime.sql")
+    psql("postgres", "-c", "ALTER ROLE estateflow_agent PASSWORD 'disposable-agent'")
+    psql("estateflow_migrator", script="grant-agent-runtime.sql")
+    psql("estateflow_migrator", "-f", "/fixtures/listings.sql", "-f", "/checks/assert_database.sql")
+    run(python, "-m", "alembic", "-c", "project/alembic.ini", "upgrade", "head")
+    run(python, "-m", "alembic", "-c", "project/alembic.ini", "current", "--check-heads")
+
+
+def start_manual_stack():
+    reset_stack()
+    try:
+        prepare_database(sys.executable)
+        run(*COMPOSE, "up", "--build", "-d", "--wait", timeout=600)
+        wait_for_frontend()
+    except (Exception, KeyboardInterrupt):
+        reset_stack()
+        raise
+    print(f"Disposable test stack is running at {TEST_SETTINGS['AUTH_URL']}.")
+
+
 def main():
     python = sys.executable
     npm = ("cmd.exe", "/d", "/c", "npm.cmd") if os.name == "nt" else ("npm",)
     try:
-        run(*COMPOSE, "down", "--volumes", "--timeout", "5")
+        reset_stack()
         for script in ("lint", "build", "typecheck", "test:e2e"):
             run(*npm, "run", script, cwd=FRONTEND, timeout=360,
                 environment={"ESTATEFLOW_TEST_IDENTITY_STACK": "0", "NEXT_TELEMETRY_DISABLED": "1"})
-        run(*COMPOSE, "up", "-d", "--wait", "db")
-        run(python, "-m", "alembic", "-c", "project/alembic.ini", "upgrade", "head")
-        psql("postgres", script="provision-engagement-runtime.sql")
-        psql("postgres",
-             "-c", "ALTER ROLE estateflow_engagement PASSWORD 'disposable-engagement'",
-             "-c", "REVOKE CONNECT, TEMPORARY ON DATABASE estateflow_test FROM PUBLIC")
-        psql("estateflow_migrator", script="grant-engagement-runtime.sql")
-        psql("postgres", script="provision-property-runtime.sql")
-        psql("postgres", "-c", "ALTER ROLE estateflow_property PASSWORD 'disposable-property'")
-        psql("estateflow_migrator", script="grant-property-runtime.sql")
-        psql("postgres", script="provision-agent-runtime.sql")
-        psql("postgres", "-c", "ALTER ROLE estateflow_agent PASSWORD 'disposable-agent'")
-        psql("estateflow_migrator", script="grant-agent-runtime.sql")
-        psql("estateflow_migrator", "-f", "/fixtures/listings.sql", "-f", "/checks/assert_database.sql")
-        run(python, "-m", "alembic", "-c", "project/alembic.ini", "upgrade", "head")
-        run(python, "-m", "alembic", "-c", "project/alembic.ini", "current", "--check-heads")
+        prepare_database(python)
         run(*COMPOSE, "up", "-d", "--wait", "agent-test-broker", timeout=240)
         run("docker", "build", "-f", "project/services/agent/Dockerfile", "-t", "estateflow-agent-test", "project", timeout=600)
         for service in ("property", "engagement"):
@@ -141,8 +162,18 @@ def main():
         run(*COMPOSE, "logs", "--no-color", "--tail", "80", check=False, timeout=20)
         raise
     finally:
-        run(*COMPOSE, "down", "--volumes", "--timeout", "5", timeout=45)
+        reset_stack()
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--serve", action="store_true", help="Start a fresh disposable stack for manual checks.")
+    mode.add_argument("--stop", action="store_true", help="Stop and reset the disposable stack.")
+    args = parser.parse_args()
+    if args.serve:
+        start_manual_stack()
+    elif args.stop:
+        reset_stack()
+    else:
+        main()
