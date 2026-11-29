@@ -42,6 +42,12 @@ Documentation/                 Team design references
     phase-10/
       phase10.md
       phase10.1.md ... phase10.3.md
+    phase-11/
+      phase11.md
+      phase11.1.md ... phase11.3.md
+    phase-12/
+      phase12.md
+      phase12.1.md ... phase12.4.md
 docs/                          Organizer materials
 project/
   main.py                      Repository entry point
@@ -71,15 +77,15 @@ Keep the existing `project/main.py` as the documented entry point. Phase 1 defin
 
 ## Runtime roles and image boundaries
 
-| Runtime role | Location and image | Process and ownership |
-| --- | --- | --- |
-| `frontend` | `project/frontend/Dockerfile` | Next.js server. Screens, session integration, and backend calls on behalf of the signed-in user. |
-| `property-service` | `project/services/property/Dockerfile` | FastAPI. Verifies the actor for protected Property calls and owns listing revisions, facts, private detail values, photos, showcases, publication, and search. |
-| `engagement-service` | `project/services/engagement/Dockerfile` | FastAPI. Owns account mapping, conversations, ordinary inquiries and deliveries, and private disclosure grants. |
-| `agent-api` | `project/services/agent/Dockerfile` | FastAPI entry point. Runs interactive workflows and accepts jobs. |
-| `agent-dispatcher` | Same Agent image | Dispatcher entry point. Reads dispatch records and publishes eligible jobs. |
-| `agent-worker` | Same Agent image | Celery entry point. Claims and runs inspection and showcase jobs. |
-| `rabbitmq` | RabbitMQ image configured in Compose and hosted infrastructure | Routes background jobs and holds queued messages. Pin the image version when implementing jobs. |
+| Runtime role         | Location and image                                             | Process and ownership                                                                                                                                          |
+| -------------------- | -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `frontend`           | `project/frontend/Dockerfile`                                  | Next.js server. Screens, session integration, and backend calls on behalf of the signed-in user.                                                               |
+| `property-service`   | `project/services/property/Dockerfile`                         | FastAPI. Verifies the actor for protected Property calls and owns listing revisions, facts, private detail values, photos, showcases, publication, and search. |
+| `engagement-service` | `project/services/engagement/Dockerfile`                       | FastAPI. Owns account mapping, conversations, ordinary inquiries and deliveries, and private disclosure grants.                                                |
+| `agent-api`          | `project/services/agent/Dockerfile`                            | FastAPI entry point. Runs interactive workflows and accepts jobs.                                                                                              |
+| `agent-dispatcher`   | Same Agent image                                               | Dispatcher entry point. Reads dispatch records and publishes eligible jobs.                                                                                    |
+| `agent-worker`       | Same Agent image                                               | Celery entry point. Claims and runs inspection and showcase jobs.                                                                                              |
+| `rabbitmq`           | RabbitMQ image configured in Compose and hosted infrastructure | Routes background jobs and holds queued messages. Pin the image version when implementing jobs.                                                                |
 
 Keep Agent API, dispatcher, and worker entry points in separate modules inside the Agent service. Put workflows, provider adapters, and job state beside those entry points as they appear. The three processes share the image and relevant code. If a Python image needs `project/shared/`, build from the common `project/` context using its own Dockerfile and copy the service plus its declared shared dependencies. Verify the same entry points locally and in the hosted configuration. [Container design](../mvp/containers/containers.md) · [Worker design](../mvp/containers/agent-worker/agent-worker.md)
 
