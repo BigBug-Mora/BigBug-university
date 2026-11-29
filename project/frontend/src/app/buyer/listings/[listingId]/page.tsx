@@ -6,7 +6,7 @@ import { ListingShowcase } from "@/components/listing-showcase";
 import type { ListingView } from "@/components/listing-types";
 import { protectedAccount } from "@/server/session";
 import { publishedPropertyRequest } from "@/server/property";
-import { listingSearchHref, searchHref, validatedSearchQuery } from "@/lib/search-navigation";
+import { listingChatHref, listingSearchHref, searchHref, validatedSearchQuery } from "@/lib/search-navigation";
 
 export default async function ListingPage({ params, searchParams }: {
   params: Promise<{ listingId: string }>;
@@ -30,7 +30,11 @@ export default async function ListingPage({ params, searchParams }: {
     return <div><h1>Service temporarily unavailable</h1><p role="alert">{result.message}</p></div>;
   }
   return <div className="showcase">
-    <nav className="showcase-actions"><Link href={searchHref(query)}>Back to Search</Link><form action={endSession}><button className="button">Sign out</button></form></nav>
+    <nav className="showcase-actions">
+      <Link href={searchHref(query)}>Back to Search</Link>
+      <Link className="button button-primary" href={listingChatHref(listingId, query)}>Property Chat</Link>
+      <form action={endSession}><button className="button">Sign out</button></form>
+    </nav>
     <ListingShowcase listing={result.data} />
     <p>Phone numbers and exact location are private.</p>
   </div>;
