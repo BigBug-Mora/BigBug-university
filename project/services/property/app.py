@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 
 from project.services.property.actor import NO_STORE, Actor, ActorAuthentication
 from project.services.property.buyer_evidence import buyer_evidence_routes
+from project.services.property.disclosures import disclosure_routes
 from project.services.property.engagement import EngagementResolver
 from project.services.property.inspection import inspection_routes
 from project.services.property.routes import listing_routes, published_routes
@@ -78,6 +79,7 @@ def build_app(authentication: ActorAuthentication | None = None) -> FastAPI:
     app.include_router(published_routes(require_frontend_actor, require_search_actor))
     app.include_router(inspection_routes(authentication))
     app.include_router(buyer_evidence_routes(authentication))
+    app.include_router(disclosure_routes(authentication))
     return app
 
 
@@ -95,6 +97,10 @@ def create_app() -> FastAPI:
     callers = {"frontend": frontend_token}
     if os.getenv("ESTATEFLOW_AGENT_TO_PROPERTY_TOKEN"):
         callers["agent"] = os.environ["ESTATEFLOW_AGENT_TO_PROPERTY_TOKEN"]
+    if engagement_caller_token := os.getenv("ESTATEFLOW_ENGAGEMENT_TO_PROPERTY_TOKEN"):
+        if engagement_caller_token in (frontend_token, engagement_token):
+            raise ValueError("Configure a distinct credential for Engagement disclosure reads.")
+        callers["engagement"] = engagement_caller_token
     if worker_token := os.getenv("ESTATEFLOW_WORKER_TO_PROPERTY_TOKEN"):
         if worker_token == engagement_token:
             raise ValueError("Configure a distinct credential for inspection reads.")

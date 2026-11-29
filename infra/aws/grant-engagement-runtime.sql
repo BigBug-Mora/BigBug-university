@@ -10,4 +10,6 @@ GRANT SELECT, INSERT, UPDATE (updated_at) ON engagement.conversations TO estatef
 GRANT SELECT, INSERT, UPDATE (status, finished_at, claim_token, claim_expires_at, attempt_no, failure_code)
     ON engagement.turns TO estateflow_engagement;
 GRANT SELECT, INSERT ON engagement.messages TO estateflow_engagement;
+GRANT SELECT, INSERT, UPDATE (status) ON engagement.disclosure_requests TO estateflow_engagement;
+GRANT SELECT, INSERT ON engagement.disclosure_decisions, engagement.disclosure_grants TO estateflow_engagement;
 COMMIT;
