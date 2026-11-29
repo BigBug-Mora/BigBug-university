@@ -28,7 +28,7 @@ Phase 06 supplies verified, ordered photo attachments and scoped S3 reads. Phase
 
 ## Outstanding verification
 
-Phase 8.3 is next. Run inspection through the disposable Compose stack with a mocked provider, then verify the configured model using a project Anthropic credential. Record both outcomes before enabling live inspection.
+Phase 8.3 passed local Compose acceptance and the live text and image checks. Record the GitHub Actions result for the Phase 8.3 changes before closing Phase 8 and enabling live inspection. [Phase 8.3 verification](phase8.3.md#local-and-ci-verification)
 
 ## Phase acceptance
 

@@ -73,20 +73,22 @@ def configured_provider():
     return AnthropicMessages.from_env()
 
 
-async def review_photos(state: InspectionState, runtime: Runtime[InspectionRun]):
-    if not state["images"]:
-        return {"reply": None}
-    checkpoint = runtime.context.checkpoint
+async def review_images(provider: AnthropicMessages, images: list[ReviewImage], checkpoint) -> StructuredReply:
     content = []
-    for image in state["images"]:
+    for image in images:
         checkpoint()
         content.extend((
             {"type": "text", "text": str(image.photo_id)},
             {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
                                          "data": b64encode(image.jpeg).decode("ascii")}},
         ))
-    reply = await configured_provider().structured(SYSTEM_PROMPT, content, PhotoReview.model_json_schema(), checkpoint)
-    return {"reply": reply}
+    return await provider.structured(SYSTEM_PROMPT, content, PhotoReview.model_json_schema(), checkpoint)
+
+
+async def review_photos(state: InspectionState, runtime: Runtime[InspectionRun]):
+    if not state["images"]:
+        return {"reply": None}
+    return {"reply": await review_images(configured_provider(), state["images"], runtime.context.checkpoint)}
 
 
 def validate_result(state: InspectionState, runtime: Runtime[InspectionRun]):

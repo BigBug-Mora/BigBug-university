@@ -16,6 +16,8 @@ services:
     <<: *agent-test-runtime
   agent-worker:
     <<: *agent-test-runtime
+    volumes:
+      - ./tests/fixtures/inspection_worker.py:/app/inspection_worker_fixture.py:ro
     environment:
       <<: *agent-test-environment
       ESTATEFLOW_INSPECTION_STORAGE_ORIGIN: http://s3-fixture:47122
