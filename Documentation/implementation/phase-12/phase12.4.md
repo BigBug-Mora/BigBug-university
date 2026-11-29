@@ -19,4 +19,4 @@ Run `python project/tests/integration/identity_acceptance.py`. With Playwright, 
 - `npm run lint`, `npm run build`, `npm run typecheck`, and standalone `npm run test:e2e` (14 tests) passed in `project/frontend`.
 - With `rabbitmq`, `agent-dispatcher`, and `agent-worker` stopped, `tests/buyer-chat-stack.spec.ts` passed against the disposable Compose stack.
 - With the full disposable Compose stack restored, `jobs_acceptance` passed all 3 checks and `npm run test:e2e` passed all 10 Compose Playwright specs.
-- GitHub Actions CI run for `codex/phase-12-property-chat` is pending commit and push.
+- GitHub Actions `EstateFlow CI` passed on commit `7ddfcb3` (PR #13): [CI run 46239411483](https://github.com/BigBug-Mora/BigBug-university/actions/runs/46239411483).

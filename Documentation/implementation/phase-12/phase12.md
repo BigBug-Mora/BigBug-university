@@ -42,4 +42,4 @@ Record the local command, tested revision, outcomes, and CI run here before clos
 
 - Local acceptance passed on 2026-11-29 on `codex/phase-12-property-chat` (merged with `main` at `0679833`) with frontend `lint`, `build`, `typecheck`, 14 standalone Playwright checks, Alembic `0003 (head)`, 57 Property tests, 12 Engagement tests, 49 Agent tests in the Linux Agent container, the no-broker Property Chat Compose Playwright check (`tests/buyer-chat-stack.spec.ts`), 3 `jobs_acceptance` checks, and all 10 Compose Playwright specs.
 - Disposable stack checks use fictional identities and `decide_chat_fixture`. Live Anthropic chat inference remains unverified pending a workspace-scoped API key.
-- GitHub Actions CI verification is pending commit and push on `codex/phase-12-property-chat` before ticking Phase 12 in `Documentation/implementation/roadmap.md`.
+- GitHub Actions `EstateFlow CI` passed on commit `7ddfcb3` (PR #13): [CI run 46239411483](https://github.com/BigBug-Mora/BigBug-university/actions/runs/46239411483).
