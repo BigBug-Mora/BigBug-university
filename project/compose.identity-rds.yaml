@@ -9,5 +9,14 @@ services:
           create_host_path: false
   property-service:
     volumes: *rds_ca
+    environment:
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_SESSION_TOKEN: ${AWS_SESSION_TOKEN:-}
+      AWS_EC2_METADATA_DISABLED: ${AWS_EC2_METADATA_DISABLED:-true}
   agent-api:
+    volumes: *rds_ca
+  agent-dispatcher:
+    volumes: *rds_ca
+  agent-worker:
     volumes: *rds_ca

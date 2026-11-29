@@ -45,6 +45,18 @@ class ToolReply:
     metrics: RunMetrics
 
 
+def _structured_schema(node):
+    """Strip JSON Schema bounds Anthropic structured outputs reject; callers validate locally."""
+    if isinstance(node, list):
+        return [_structured_schema(item) for item in node]
+    if isinstance(node, dict):
+        kind = node.get("type")
+        drop = ({"maxItems"} if kind == "array" else
+                {"minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum"} if kind in ("integer", "number") else set())
+        return {key: _structured_schema(value) for key, value in node.items() if key not in drop}
+    return node
+
+
 class AnthropicMessages:
     def __init__(self, api_key: str, model: str = DEFAULT_MODEL, *, transport=None):
         if not api_key or not model:
@@ -63,7 +75,7 @@ class AnthropicMessages:
             "max_tokens": 4096,
             "system": system,
             "messages": [{"role": "user", "content": content}],
-            "output_config": {"format": {"type": "json_schema", "schema": schema}},
+            "output_config": {"format": {"type": "json_schema", "schema": _structured_schema(schema)}},
         }, checkpoint, deadline=45)
         text = [block.get("text") for block in message.content if block.get("type") == "text"]
         if message.stop_reason != "end_turn" or len(text) != 1 or not isinstance(text[0], str):

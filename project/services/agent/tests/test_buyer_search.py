@@ -138,3 +138,27 @@ class AnthropicTransportTests(unittest.TestCase):
             provider = AnthropicMessages("fake", "configured", transport=httpx.MockTransport(lambda _: response))
             with self.subTest(response=response), self.assertRaises(ExecutionFailure):
                 asyncio.run(provider.tool(system="instructions", text="query", name="search", schema={}))
+
+    def test_structured_strips_unsupported_array_and_numeric_bounds(self):
+        from project.services.agent.seller_workflow import Selection as SellerSelection
+        from project.services.agent.showcase_copy import Selection as ShowcaseSelection
+
+        seen = []
+
+        def serve(request):
+            seen.append(json.loads(request.content)["output_config"]["format"]["schema"])
+            return httpx.Response(200, json={
+                "model": "configured", "stop_reason": "end_turn",
+                "content": [{"type": "text", "text": "{}"}],
+                "usage": {"input_tokens": 10, "output_tokens": 2},
+            })
+
+        provider = AnthropicMessages("fake", "configured", transport=httpx.MockTransport(serve))
+        for model_cls in (SellerSelection, ShowcaseSelection):
+            asyncio.run(provider.structured("sys", [{"type": "text", "text": "hi"}],
+                                            model_cls.model_json_schema(), lambda: None))
+        self.assertEqual(len(seen), 2)
+        for schema in seen:
+            text = json.dumps(schema)
+            for forbidden in ('"maxItems"', '"minimum"', '"maximum"'):
+                self.assertNotIn(forbidden, text)
