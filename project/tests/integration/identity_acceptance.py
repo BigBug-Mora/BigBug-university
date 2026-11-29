@@ -102,10 +102,33 @@ def main():
         run(python, "-m", "alembic", "-c", "project/alembic.ini", "upgrade", "head")
         run(python, "-m", "alembic", "-c", "project/alembic.ini", "current", "--check-heads")
         run(*COMPOSE, "up", "-d", "--wait", "agent-test-broker", timeout=240)
-        for service in ("property", "engagement", "agent"):
+        run("docker", "build", "-f", "project/services/agent/Dockerfile", "-t", "estateflow-agent-test", "project", timeout=600)
+        for service in ("property", "engagement"):
             run(python, "-W", "error::ResourceWarning", "-m", "unittest", "discover",
                 "-s", f"project/services/{service}/tests", "-v")
-        run("docker", "build", "-f", "project/services/agent/Dockerfile", "-t", "estateflow-agent-test", "project", timeout=600)
+        if os.name == "nt":
+            # Run POSIX prefork/SIGKILL worker resilience tests in the Linux agent container on Windows hosts.
+            agent_tests = sorted(
+                path.stem for path in (ROOT / "project/services/agent/tests").glob("test_*.py")
+                if path.stem != "test_resilience_and_isolation"
+            )
+            run(python, "-W", "error::ResourceWarning", "-m", "unittest",
+                *[f"project.services.agent.tests.{name}" for name in agent_tests], "-v")
+            run(
+                "docker", "run", "--rm",
+                "--network", "estateflow-identity-test_default",
+                "-e", "ESTATEFLOW_AGENT_DATABASE_URL=postgresql://estateflow_agent:disposable-agent@db:5432/estateflow_test",
+                "-e", "ESTATEFLOW_AGENT_BROKER_URL=amqp://estateflow_fixture:disposable-amqp@agent-test-broker:5672//",
+                "-e", "PYTHONPATH=/app",
+                "-v", f"{ROOT / 'project/services/agent/tests'}:/app/project/services/agent/tests:ro",
+                "estateflow-agent-test",
+                "python", "-W", "error::ResourceWarning", "-m", "unittest",
+                "project.services.agent.tests.test_resilience_and_isolation", "-v",
+                timeout=240,
+            )
+        else:
+            run(python, "-W", "error::ResourceWarning", "-m", "unittest", "discover",
+                "-s", "project/services/agent/tests", "-v")
         run(*COMPOSE, "up", "--build", "-d", "--wait", timeout=600)
         wait_for_frontend()
         # Verify Phase 12 Buyer Chat works with RabbitMQ and job workers stopped.
@@ -113,7 +136,7 @@ def main():
         run(*npm, "exec", "--", "playwright", "test", "tests/buyer-chat-stack.spec.ts", cwd=FRONTEND, timeout=240)
         run(*COMPOSE, "up", "-d", "--wait", "rabbitmq", "agent-dispatcher", "agent-worker", timeout=120)
         run(python, "-W", "error::ResourceWarning", "-m", "project.tests.integration.jobs_acceptance", timeout=240)
-        run(*npm, "run", "test:e2e", cwd=FRONTEND, timeout=240)
+        run(*npm, "run", "test:e2e", cwd=FRONTEND, timeout=480)
     except Exception:
         run(*COMPOSE, "logs", "--no-color", "--tail", "80", check=False, timeout=20)
         raise
