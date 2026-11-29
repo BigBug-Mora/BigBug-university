@@ -7,5 +7,6 @@ GRANT UPDATE (available_at, publish_attempts, last_attempt_at, last_error_code, 
     ON agent.dispatches TO estateflow_agent;
 GRANT UPDATE (status, heartbeat_at, lease_expires_at, finished_at, failure_code)
     ON agent.job_attempts TO estateflow_agent;
-GRANT UPDATE (status, finished_at, failure_code) ON agent.runs TO estateflow_agent;
+GRANT UPDATE (status, finished_at, failure_code, model_id, input_tokens, output_tokens, provider_ms)
+    ON agent.runs TO estateflow_agent;
 COMMIT;

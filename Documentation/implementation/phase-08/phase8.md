@@ -7,7 +7,7 @@ Run a read-only inspection for an authorized saved listing revision and return a
 Phase 06 supplies verified, ordered photo attachments and scoped S3 reads. Phase 07 supplies authenticated job submission, durable dispatch, fenced completion, and owner-scoped status. The Phase 07 closeout records the local acceptance pass on implementation commit `15d080f`. GitHub Actions passed on that commit and the documentation closeout `671feac` on `main`. [Phase 6 handoff](../phase-06/phase6.md#downstream-handoff) · [Phase 7 evidence](../phase-07/phase7.md#completion-evidence) · [Closeout CI](https://github.com/BigBug-Mora/BigBug-university/actions/runs/46190821770)
 
 - [x] [8.1 · Authorized revision evidence](phase8.1.md). Expose the minimum Property-owned context and verified media for a claimed inspection job.
-- [ ] [8.2 · Inspector workflow and provider adapter](phase8.2.md). Implement bounded photo review, deterministic completeness checks, and typed, evidence-linked findings.
+- [x] [8.2 · Inspector workflow and provider adapter](phase8.2.md). Implement bounded photo review, deterministic completeness checks, and typed, evidence-linked findings.
 - [ ] [8.3 · Durable acceptance and live model verification](phase8.3.md). Exercise inspection through the running stack with a mocked provider, then verify the configured live model with fictional inputs before enabling it.
 
 ## Ownership and handoff
@@ -28,7 +28,7 @@ Phase 06 supplies verified, ordered photo attachments and scoped S3 reads. Phase
 
 ## Outstanding verification
 
-Phase 8.2 is next. The offline checks use the disposable Compose stack. The live check requires a working project Anthropic credential with access to the configured model. Record its outcome in 8.3 before enabling live inspection.
+Phase 8.3 is next. Run inspection through the disposable Compose stack with a mocked provider, then verify the configured model using a project Anthropic credential. Record both outcomes before enabling live inspection.
 
 ## Phase acceptance
 

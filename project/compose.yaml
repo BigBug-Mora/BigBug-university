@@ -132,6 +132,9 @@ services:
       <<: *agent-environment
       ESTATEFLOW_WORKER_TO_PROPERTY_TOKEN: ${ESTATEFLOW_WORKER_TO_PROPERTY_TOKEN:-}
       ESTATEFLOW_INSPECTION_STORAGE_ORIGIN: ${ESTATEFLOW_INSPECTION_STORAGE_ORIGIN:-}
+      ESTATEFLOW_INSPECTION_LIVE_ENABLED: ${ESTATEFLOW_INSPECTION_LIVE_ENABLED:-0}
+      ESTATEFLOW_INSPECTION_MODEL_ID: ${ESTATEFLOW_INSPECTION_MODEL_ID:-claude-haiku-5-5}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     command: ["celery", "-A", "project.services.agent.worker:app", "worker", "--concurrency=2", "--loglevel=WARNING", "--without-gossip", "--without-mingle"]
     depends_on:
       rabbitmq:

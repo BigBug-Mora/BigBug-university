@@ -18,6 +18,7 @@ from project.shared.inspection_context import (
 from project.shared.service_auth import SERVICE_TOKEN_HEADER
 
 from .executors import PermanentFailure, TransientFailure
+from .http_body import InvalidBody, read_body
 
 if TYPE_CHECKING:
     from .claims import Claim
@@ -43,10 +44,6 @@ class InspectionEvidence:
     photos: tuple[PhotoEvidence, ...]
 
 
-class InvalidBody(Exception):
-    pass
-
-
 def origin(url: httpx.URL):
     if url.scheme not in ("http", "https") or not url.host or url.userinfo or url.fragment:
         raise ValueError("Expected an HTTP(S) URL without credentials or fragment")
@@ -59,19 +56,6 @@ def service_origin(value: str) -> httpx.URL:
     if url.path != "/" or url.query:
         raise ValueError("Expected an origin without a path or query")
     return url
-
-
-async def read_body(response: httpx.Response, limit: int, checkpoint: Callable[[], None]) -> bytes:
-    content = bytearray()
-    if response.headers.get("Content-Encoding", "identity").lower() != "identity":
-        raise InvalidBody
-    async for chunk in response.aiter_bytes():
-        checkpoint()
-        if len(content) + len(chunk) > limit:
-            raise InvalidBody
-        content.extend(chunk)
-    checkpoint()
-    return bytes(content)
 
 
 class InspectionReader:
@@ -90,11 +74,11 @@ class InspectionReader:
                    os.environ["ESTATEFLOW_WORKER_TO_PROPERTY_TOKEN"])
 
     def load(self, claim: Claim, checkpoint: Callable[[], None]) -> InspectionEvidence:
+        return asyncio.run(self.load_async(claim, checkpoint))
+
+    async def load_async(self, claim: Claim, checkpoint: Callable[[], None]) -> InspectionEvidence:
         if claim.job["job_kind"] != "inspect_listing":
             raise PermanentFailure("invalid_inspection_job")
-        return asyncio.run(self._load(claim, checkpoint))
-
-    async def _load(self, claim, checkpoint):
         photos = []
         async with httpx.AsyncClient(timeout=3, follow_redirects=False, trust_env=False,
                                      transport=self._transport) as client:

@@ -25,9 +25,9 @@ def run_job(settings, message):
         return "ignored"
     try:
         with Heartbeat(settings, claim) as heartbeat:
-            output = execute(settings, claim, heartbeat.checkpoint)
+            outcome = execute(settings, claim, heartbeat.checkpoint)
             heartbeat.checkpoint()
-        complete_attempt_success(settings, claim, output)
+        complete_attempt_success(settings, claim, outcome.output, metrics=outcome.metrics)
         return "succeeded"
     except FencedAttempt:
         return "fenced"
@@ -35,7 +35,8 @@ def run_job(settings, message):
         code = ("soft_timeout" if isinstance(error, SoftTimeLimitExceeded) else
                 "permanent_failure" if isinstance(error, PermanentFailure) else "transient_failure")
         try:
-            complete_attempt_failure(settings, claim, code, permanent=isinstance(error, PermanentFailure))
+            complete_attempt_failure(settings, claim, code, permanent=isinstance(error, PermanentFailure),
+                                     metrics=getattr(error, "metrics", None))
         except FencedAttempt:
             return "fenced"
         return code

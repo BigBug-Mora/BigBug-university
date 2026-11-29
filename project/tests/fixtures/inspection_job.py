@@ -9,7 +9,7 @@ from project.services.agent.inspection_evidence import InspectionReader
 from project.services.agent.worker import run_job
 
 
-def summarize_evidence(claim, checkpoint):
+def summarize_evidence(_settings, claim, checkpoint):
     evidence = InspectionReader.from_env().load(claim, checkpoint)
     return {
         "revision_id": str(evidence.input_revision_id),

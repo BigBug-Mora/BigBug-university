@@ -19,6 +19,8 @@ services:
     environment:
       <<: *agent-test-environment
       ESTATEFLOW_INSPECTION_STORAGE_ORIGIN: http://s3-fixture:47122
+      ESTATEFLOW_INSPECTION_LIVE_ENABLED: "0"
+      ANTHROPIC_API_KEY: ""
   property-service:
     environment:
       ESTATEFLOW_PROPERTY_DATABASE_URL: postgresql://estateflow_property:disposable-property@db:5432/estateflow_test
