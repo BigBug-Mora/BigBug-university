@@ -1,11 +1,15 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { submitDisclosureRequest } from "@/components/disclosures/request-action";
 import { formatDisclosureStatusLabel } from "@/lib/disclosure-format";
 import { listingDisclosureHref } from "@/lib/search-navigation";
-import type { ChatMessage, ChatReplyActions, ChatTurn, DisclosureNotice } from "@/server/buyer-chat";
+import type {
+  ChatMessage, ChatReplyActions, ChatTurn, ConversationHistory, DisclosureNotice,
+  InquiryDelivery, InquiryProgress,
+} from "@/server/buyer-chat";
 import type { DisclosureRequestKind, DisclosureRequestSummary } from "@/server/disclosures";
 
 type PendingTurn = {
@@ -72,19 +76,59 @@ function subscribePending(onStoreChange: () => void) {
   };
 }
 
+function confirmStorageKey(accountId: string, conversationId: string, offerId: string) {
+  return `estateflow:inquiry-confirm:${accountId}:${conversationId}:${offerId}`;
+}
+
+function readConfirmAction(key: string): string | null {
+  try {
+    const val = sessionStorage.getItem(key);
+    return val && val.trim() ? val : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveConfirmAction(key: string, actionId: string | null) {
+  try {
+    if (actionId) sessionStorage.setItem(key, actionId);
+    else sessionStorage.removeItem(key);
+  } catch {
+    // Ignore storage unavailability.
+  }
+}
+
+function inquiryStatusText(status: InquiryProgress["status"]): string {
+  if (status === "pending") return "Waiting for seller response.";
+  if (status === "answered") return "Answered by seller.";
+  return "Declined by seller.";
+}
+
 function ActionSummary({
+  messageId,
   actions,
+  inquiry,
+  availableAlready,
+  confirmingOfferId,
+  hasRetryConfirm,
   listingId,
   searchQuery,
   disclosures,
   busyKind,
+  onConfirmInquiry,
   onRequestDisclosure,
 }: {
+  messageId: string;
   actions: ChatReplyActions | null;
+  inquiry: InquiryProgress | null | undefined;
+  availableAlready: boolean;
+  confirmingOfferId: string | null;
+  hasRetryConfirm: boolean;
   listingId: string;
   searchQuery: string;
   disclosures: DisclosureRequestSummary[];
   busyKind: DisclosureRequestKind | null;
+  onConfirmInquiry: (offerId: string) => void;
   onRequestDisclosure: (kind: DisclosureRequestKind) => void;
 }) {
   if (!actions) return null;
@@ -96,16 +140,40 @@ function ActionSummary({
     );
   }
   if (actions.action_kind === "offer_inquiry") {
+    const confirmingThis = confirmingOfferId === messageId;
     return (
-      <div className="chat-action-card" data-testid="chat-offer-card" data-fact-key={actions.fact_key}>
+      <div
+        className="chat-action-card"
+        data-testid="chat-offer-card"
+        data-fact-key={actions.fact_key}
+        data-offer-id={messageId}
+        data-inquiry-status={inquiry?.status ?? (availableAlready ? "available" : "unconfirmed")}
+      >
         <strong>Offer to ask the seller</strong>
         <p>
           Fact key: <code>{actions.fact_key}</code> ({actions.key_status === "existing" ? "existing key" : "proposed new key"})
         </p>
         <p>{actions.question_summary}</p>
-        <p className="chat-action-note">
-          Seller inquiry confirmation and grouped answers become available in Phase 13.
-        </p>
+        {inquiry ? (
+          <p className="chat-action-note" data-testid="chat-offer-status">
+            {inquiryStatusText(inquiry.status)}
+          </p>
+        ) : availableAlready ? (
+          <p className="chat-action-note" data-testid="chat-offer-status">
+            This detail is already available — ask about it in chat to view the current answer.
+          </p>
+        ) : (
+          <div className="search-actions">
+            <button
+              type="button"
+              className="button button-primary"
+              disabled={confirmingOfferId !== null}
+              onClick={() => onConfirmInquiry(messageId)}
+            >
+              {confirmingThis ? "Confirming…" : hasRetryConfirm ? "Retry confirmation" : "Ask the seller"}
+            </button>
+          </div>
+        )}
       </div>
     );
   }
@@ -176,6 +244,38 @@ function DisclosureNoticeCard({
   );
 }
 
+function InquiryDeliveryCard({ delivery, sequenceNo }: { delivery: InquiryDelivery; sequenceNo: number }) {
+  if (delivery.outcome === "answered") {
+    return (
+      <article
+        className="chat-message chat-message-agent"
+        data-testid="chat-shared-answer"
+        data-fact-key={delivery.fact_key}
+        data-resolution-id={delivery.resolution_id}
+        data-sequence-no={sequenceNo}
+      >
+        <header className="chat-message-author">Seller answer · {delivery.display_name}</header>
+        <p className="chat-action-note">Question: {delivery.original_question}</p>
+        <p>{delivery.wording}</p>
+      </article>
+    );
+  }
+  return (
+    <article
+      className="chat-message chat-message-agent"
+      data-testid="chat-inquiry-status"
+      data-fact-key={delivery.fact_key}
+      data-outcome={delivery.outcome}
+      data-resolution-id={delivery.resolution_id}
+      data-sequence-no={sequenceNo}
+    >
+      <header className="chat-message-author">Inquiry declined · {delivery.display_name}</header>
+      <p className="chat-action-note">Question: {delivery.original_question}</p>
+      <p>The seller declined this inquiry without sharing a fact.</p>
+    </article>
+  );
+}
+
 function mergeSingleMessage(existing: ChatMessage[], item: ChatMessage): ChatMessage[] {
   const byId = new Map<string, ChatMessage>();
   for (const current of existing) byId.set(current.id, current);
@@ -196,10 +296,19 @@ export function PropertyChat({
   latestTurn,
   initialDisclosures,
 }: Props) {
+  const router = useRouter();
   const key = storageKey(accountId, conversationId);
+  const [prevInitialMessages, setPrevInitialMessages] = useState(initialMessages);
   const [messages, setMessages] = useState<ChatMessage[]>(initialMessages);
+  if (initialMessages !== prevInitialMessages) {
+    setPrevInitialMessages(initialMessages);
+    setMessages(initialMessages);
+  }
   const [disclosures, setDisclosures] = useState<DisclosureRequestSummary[]>(initialDisclosures);
   const [busyDisclosureKind, setBusyDisclosureKind] = useState<DisclosureRequestKind | null>(null);
+  const [confirmingOfferId, setConfirmingOfferId] = useState<string | null>(null);
+  const [availableOfferIds, setAvailableOfferIds] = useState<string[]>([]);
+  const [retryOfferIds, setRetryOfferIds] = useState<string[]>([]);
   const [draft, setDraft] = useState("");
   const pendingRaw = useSyncExternalStore(subscribePending, () => readPendingRaw(key), () => null);
   const pending = parsePending(pendingRaw);
@@ -216,6 +325,55 @@ export function PropertyChat({
       savePending(key, null);
     }
   }, [key, initialMessages, latestTurn]);
+
+  async function reloadAuthoritativeHistory() {
+    const response = await fetch(`/api/buyer/chats/${conversationId}?listing_id=${listingId}`, {
+      cache: "no-store",
+    });
+    if (response.ok) {
+      const history = (await response.json()) as ConversationHistory;
+      setMessages(history.messages);
+    }
+    router.refresh();
+  }
+
+  async function handleConfirmInquiry(offerId: string) {
+    if (confirmingOfferId) return;
+    const cKey = confirmStorageKey(accountId, conversationId, offerId);
+    const actionId = readConfirmAction(cKey) ?? crypto.randomUUID();
+    saveConfirmAction(cKey, actionId);
+    setConfirmingOfferId(offerId);
+    setError("");
+    try {
+      const response = await fetch(`/api/buyer/chats/${conversationId}/inquiry-offers/${offerId}/confirm`, {
+        method: "POST",
+        cache: "no-store",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action_id: actionId }),
+      });
+      const payload = await response.json().catch(() => null);
+      if (response.ok && payload && (payload.outcome === "confirmed" || payload.outcome === "available")) {
+        saveConfirmAction(cKey, null);
+        setRetryOfferIds((prev) => prev.filter((id) => id !== offerId));
+        if (payload.outcome === "available") {
+          setAvailableOfferIds((prev) => (prev.includes(offerId) ? prev : [...prev, offerId]));
+        }
+        await reloadAuthoritativeHistory();
+        return;
+      }
+      if (response.status === 401) {
+        setError("Your session expired. Sign in again to continue.");
+        return;
+      }
+      setRetryOfferIds((prev) => (prev.includes(offerId) ? prev : [...prev, offerId]));
+      setError(typeof payload?.detail === "string" ? payload.detail : "Could not confirm inquiry. Retry to continue.");
+    } catch {
+      setRetryOfferIds((prev) => (prev.includes(offerId) ? prev : [...prev, offerId]));
+      setError("Connection interrupted while confirming inquiry. Retry to keep the same submission.");
+    } finally {
+      setConfirmingOfferId(null);
+    }
+  }
 
   async function sendTurn(turn: PendingTurn) {
     if (submitting) return;
@@ -311,6 +469,9 @@ export function PropertyChat({
                 </article>
               );
             }
+            if ((msg.message_kind === "shared_answer" || msg.message_kind === "inquiry_status") && msg.inquiry_delivery) {
+              return <InquiryDeliveryCard key={msg.id} delivery={msg.inquiry_delivery} sequenceNo={msg.sequence_no} />;
+            }
             return (
               <article
                 key={msg.id}
@@ -324,11 +485,17 @@ export function PropertyChat({
                 {msg.body && <p>{msg.body}</p>}
                 {msg.message_kind === "agent_reply" && (
                   <ActionSummary
+                    messageId={msg.id}
                     actions={msg.reply_actions}
+                    inquiry={msg.inquiry}
+                    availableAlready={availableOfferIds.includes(msg.id)}
+                    confirmingOfferId={confirmingOfferId}
+                    hasRetryConfirm={retryOfferIds.includes(msg.id) || readConfirmAction(confirmStorageKey(accountId, conversationId, msg.id)) !== null}
                     listingId={listingId}
                     searchQuery={searchQuery}
                     disclosures={disclosures}
                     busyKind={busyDisclosureKind}
+                    onConfirmInquiry={handleConfirmInquiry}
                     onRequestDisclosure={handleDisclosureRequest}
                   />
                 )}

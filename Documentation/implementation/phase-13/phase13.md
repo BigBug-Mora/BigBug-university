@@ -11,7 +11,7 @@ Plan baseline is `db7690b`. Phases 03–04 supply typed draft revisions, publica
 - [x] [13.1 · Buyer confirmation and inquiry grouping](phase13.1.md). Resolve the saved offer, validate or register its canonical fact, and create a retry-safe inquiry in the pending group. [Local evidence](phase13.1.md#verification-evidence)
 - [x] [13.2 · Seller inbox and answer proposals](phase13.2.md). Load scoped groups, interpret the seller’s reply, and persist exact reviewable wording with typed evidence and the reviewed revision. [Local evidence](phase13.2.md#verification-evidence)
 - [x] [13.3 · Atomic sharing, decline, and delivery](phase13.3.md). Apply the approved fact through Property on Engagement’s transaction, resolve the group, and preserve the historical answer in each original chat. [Local evidence](phase13.3.md#verification-evidence)
-- [ ] [13.4 · Frontend integration and stack acceptance](phase13.4.md). Wire confirmation, seller review and chat states into the signed-in app and exercise the release-critical workflow in CI.
+- [x] [13.4 · Frontend integration and stack acceptance](phase13.4.md). Wire confirmation, seller review and chat states into the signed-in app and exercise the release-critical workflow in CI. [Local evidence](phase13.4.md#verification-evidence)
 
 Land 13.1 first. The seller proposal checks in 13.2 can use seeded groups and revisions. Share and delivery in 13.3 build on the confirmation and proposal contracts. Agree on API payloads before wiring the final frontend in 13.4.
 
@@ -40,5 +40,5 @@ Require the service checks to force a delivery failure and verify rollback of th
 
 ## Verification evidence
 
-- [ ] Record local acceptance and migration/grant check results.
-- [ ] Record the CI run for the tested revision.
+- [x] Local acceptance and migration/grant check results recorded on 2026-11-29 (baseline `d738cb8`, branch `sithum/phase13`): PostgreSQL 17 migrated cleanly through `0009_inquiry_answer_sharing` with runtime grants and `assert_database.sql`; Property (60/60), Engagement (21/21 including 13.3 rollback/concurrency checks), Agent chat/proposal/search (21/21), frontend lint/typecheck/build/standalone E2E (14/14), and live Compose Playwright stack suite (15/15 including `ordinary-inquiries-stack.spec.ts`) all passed. See [13.1](phase13.1.md#verification-evidence), [13.2](phase13.2.md#verification-evidence), [13.3](phase13.3.md#verification-evidence), and [13.4](phase13.4.md#verification-evidence).
+- [ ] Record the CI run after pushing `sithum/phase13` to GitHub Actions (Linux runner also executes POSIX `test_resilience_and_isolation.py` inside `identity_acceptance.py`).

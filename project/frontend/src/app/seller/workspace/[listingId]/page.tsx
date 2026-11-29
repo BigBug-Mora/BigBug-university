@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { protectedAccount } from "@/server/session";
 import { getSellerListingDisclosures } from "@/server/disclosures";
+import { getSellerInquiryProposal, listSellerInquiryInbox, type AnswerProposal } from "@/server/inquiries";
 import { propertyRequest, listingPhotos } from "@/server/property";
 import { Editor, type Revision, type Width } from "./editor";
 import { Details, type Detail } from "./details";
 import { SellerDisclosures } from "./disclosures";
+import { SellerInquiries } from "./inquiries";
 import type { PreviewState } from "@/components/listing-types";
 import { ShowcaseEditor } from "./showcase-editor";
 
@@ -27,7 +29,7 @@ export default async function ListingPage({
           : "Service temporarily unavailable"}
       </h1>
     );
-  const [draft, details, preview, photos, disclosures] = await Promise.all([
+  const [draft, details, preview, photos, disclosures, inquiryInbox] = await Promise.all([
     propertyRequest<{
       revision: Revision;
       facts: (Width & { fact_key: string })[];
@@ -37,7 +39,20 @@ export default async function ListingPage({
     propertyRequest<PreviewState>("/" + listingId + "/showcase"),
     listingPhotos(listingId),
     getSellerListingDisclosures(listingId),
+    listSellerInquiryInbox(listingId),
   ]);
+  const proposalsById: Record<string, AnswerProposal> = {};
+  if (inquiryInbox.ok) {
+    const proposalIds = inquiryInbox.data
+      .map((item) => item.latest_proposal_id)
+      .filter((pid): pid is string => Boolean(pid));
+    const loaded = await Promise.all(
+      proposalIds.map((pid) => getSellerInquiryProposal(listingId, pid)),
+    );
+    for (const item of loaded) {
+      if (item.ok) proposalsById[item.data.id] = item.data;
+    }
+  }
   return (
     <div className="workspace">
       <Link href="/seller/workspace">Back to seller workspace</Link>
@@ -59,6 +74,16 @@ export default async function ListingPage({
               (f) => f.fact_key === "access_road_width",
             )}
           />
+          {inquiryInbox.ok ? (
+            <SellerInquiries
+              listingId={listingId}
+              items={inquiryInbox.data}
+              proposalsById={proposalsById}
+              currentRevisionId={draft.data.revision.id}
+            />
+          ) : (
+            <p role="alert">{inquiryInbox.message}</p>
+          )}
           {details.ok ? (
             <Details listing={listingId} details={details.data} />
           ) : (

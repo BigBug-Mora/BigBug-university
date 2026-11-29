@@ -9,7 +9,12 @@ const kid = "estateflow-local";
 const requests = new Map();
 const codes = new Map();
 const tokens = new Map();
-const stackSubjects = new Map([["seller", "fixture-seller"], ["second-seller", "fixture-second-seller"]]);
+const stackSubjects = new Map([
+  ["seller", "fixture-seller"],
+  ["second-seller", "fixture-second-seller"],
+  ["buyer-b", "fixture-buyer-b"],
+  ["buyer-c", "fixture-buyer-c"],
+]);
 let mode = "active";
 
 function issueToken(claims) {
@@ -44,7 +49,9 @@ function authorize(query, response) {
   response.end(`<!doctype html><title>EstateFlow test identity</title>
     <h1>Test identity provider</h1>
     <a href="/finish?id=${id}&amp;approve=1">Approve sign-in</a>
-    ${identityStack ? `<a href="/finish?id=${id}&amp;approve=1&amp;identity=seller">Approve as seller</a>` : ""}
+    ${identityStack ? `<a href="/finish?id=${id}&amp;approve=1&amp;identity=seller">Approve as seller</a>
+    <a href="/finish?id=${id}&amp;approve=1&amp;identity=buyer-b">Approve as buyer B</a>
+    <a href="/finish?id=${id}&amp;approve=1&amp;identity=buyer-c">Approve as buyer C</a>` : ""}
     <a href="/finish?id=${id}">Cancel sign-in</a>`);
 }
 
