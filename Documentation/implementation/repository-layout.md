@@ -33,6 +33,9 @@ Documentation/                 Team design references
     phase-07/
       phase7.md
       phase7.1.md ... phase7.4.md
+    phase-08/
+      phase8.md
+      phase8.1.md ... phase8.3.md
 docs/                          Organizer materials
 project/
   main.py                      Repository entry point
