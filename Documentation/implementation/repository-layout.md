@@ -51,6 +51,10 @@ Documentation/                 Team design references
     phase-14/
       phase14.md
       phase14.1.md ... phase14.4.md
+    phase-15/
+      phase15.md
+    phase-16/
+      phase16.md
     phase-17/
       phase17.md
 docs/                          Organizer materials
