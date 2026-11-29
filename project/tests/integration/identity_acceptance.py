@@ -105,6 +105,10 @@ def main():
         run("docker", "build", "-f", "project/services/agent/Dockerfile", "-t", "estateflow-agent-test", "project", timeout=600)
         run(*COMPOSE, "up", "--build", "-d", "--wait", timeout=600)
         wait_for_frontend()
+        # Verify Phase 12 Buyer Chat works with RabbitMQ and job workers stopped.
+        run(*COMPOSE, "stop", "--timeout", "5", "rabbitmq", "agent-dispatcher", "agent-worker", timeout=30)
+        run(*npm, "exec", "--", "playwright", "test", "tests/buyer-chat-stack.spec.ts", cwd=FRONTEND, timeout=240)
+        run(*COMPOSE, "up", "-d", "--wait", "rabbitmq", "agent-dispatcher", "agent-worker", timeout=120)
         run(python, "-W", "error::ResourceWarning", "-m", "project.tests.integration.jobs_acceptance", timeout=240)
         run(*npm, "run", "test:e2e", cwd=FRONTEND, timeout=240)
     except Exception:

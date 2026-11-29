@@ -531,6 +531,7 @@ CREATE TABLE engagement.conversations (
     participant_account_id  uuid NOT NULL REFERENCES account.accounts(id),
     chat_kind               varchar(20) NOT NULL,
     created_at              timestamptz NOT NULL DEFAULT now(),
+    updated_at              timestamptz NOT NULL DEFAULT now(),
 
     UNIQUE (listing_id, participant_account_id, chat_kind),
     UNIQUE (listing_id, id, chat_kind),
@@ -542,12 +543,23 @@ CREATE TABLE engagement.turns (
     conversation_id   uuid NOT NULL REFERENCES engagement.conversations(id),
     client_action_id  uuid NOT NULL,
     status            varchar(16) NOT NULL,
+    claim_token       uuid,
+    claim_expires_at  timestamptz,
+    attempt_no        integer NOT NULL DEFAULT 0 CHECK (attempt_no >= 0),
+    failure_code      text,
+    active_slot       boolean GENERATED ALWAYS AS
+                      (CASE WHEN status IN ('pending', 'running') THEN true END) STORED,
     created_at        timestamptz NOT NULL DEFAULT now(),
     finished_at       timestamptz,
 
     UNIQUE (conversation_id, client_action_id),
     UNIQUE (conversation_id, id),
-    CHECK (status IN ('pending', 'running', 'completed', 'failed'))
+    UNIQUE (conversation_id, active_slot),
+    CHECK (status IN ('pending', 'running', 'completed', 'failed')),
+    CHECK (status <> 'running' OR (claim_token IS NOT NULL AND claim_expires_at IS NOT NULL)),
+    CHECK (status = 'running' OR (claim_token IS NULL AND claim_expires_at IS NULL)),
+    CHECK ((status IN ('completed', 'failed')) = (finished_at IS NOT NULL)),
+    CHECK (status = 'failed' OR failure_code IS NULL)
 );
 
 CREATE TABLE engagement.messages (
@@ -558,6 +570,7 @@ CREATE TABLE engagement.messages (
     message_kind     varchar(24) NOT NULL,
     write_action_id  uuid NOT NULL,
     body             text,
+    reply_actions    jsonb,
     created_at       timestamptz NOT NULL DEFAULT now(),
 
     UNIQUE (conversation_id, sequence_no),
@@ -571,7 +584,8 @@ CREATE TABLE engagement.messages (
         OR
         (message_kind IN ('share_card', 'inquiry_status',
                           'shared_answer', 'disclosure_status') AND body IS NULL)
-    )
+    ),
+    CHECK (reply_actions IS NULL OR (message_kind = 'agent_reply' AND jsonb_typeof(reply_actions) = 'object'))
 );
 
 -- ============================================================
