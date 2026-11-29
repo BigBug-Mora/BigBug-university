@@ -30,7 +30,7 @@ class ActorAuthentication:
         self._caller_auth = caller_auth
         self._engagement = engagement
 
-    def require(self, request: Request, allowed_callers: Collection[str]) -> Actor:
+    def require_caller(self, request: Request, allowed_callers: Collection[str]) -> None:
         credentials = request.headers.getlist(SERVICE_TOKEN_HEADER)
         caller = self._caller_auth.authenticate(credentials[0]) if len(credentials) == 1 else None
         if caller is None:
@@ -38,6 +38,8 @@ class ActorAuthentication:
         if caller not in allowed_callers:
             raise HTTPException(403, "Forbidden", headers=NO_STORE)
 
+    def require(self, request: Request, allowed_callers: Collection[str]) -> Actor:
+        self.require_caller(request, allowed_callers)
         authorizations = request.headers.getlist("Authorization")
         if len(authorizations) != 1:
             raise HTTPException(401, "Unauthorized", headers=NO_STORE)
