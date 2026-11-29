@@ -32,3 +32,4 @@
   - `project/tests/integration/jobs_acceptance.py`: 3 passed.
   - Compose Playwright `npm run test:e2e`: all 11 specs passed (including `tests/disclosures-stack.spec.ts`).
   - Frontend `npm run lint`, `npm run typecheck`, `npm run build`, and standalone `npm run test:e2e` (14 passed) passed after the final edit.
+  - GitHub Actions `EstateFlow CI` passed on `main` ([run 46247791731](https://github.com/BigBug-Mora/BigBug-university/actions/runs/46247791731)).

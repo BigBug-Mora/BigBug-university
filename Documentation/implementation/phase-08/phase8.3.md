@@ -7,7 +7,7 @@
 - [x] Extend the Compose acceptance harness with a mocked provider and fictional listings and photos. Submit an authenticated inspection through `POST /jobs` and poll the seller-scoped result through `GET /jobs/{job_id}`.
 - [x] Cover dark entrance plus unknown road width, no attached photos, and an attached object that cannot be read. Change a revision and photo set while an earlier job is pending, then verify the result remains linked to its original revision. Replay submission and delivery, verify one durable result, and check the listing and publication remain intact.
 - [x] Run a separate live smoke using server-side project credentials and the configured Anthropic model. Send one text request and one representative fictional dark entrance photo through the shared adapter. Verify successful responses and a validated image finding grounded in the photo. Record model ID, outcome, latency, and usage with safe identifiers.
-- [ ] Record the GitHub Actions acceptance run for the Phase 8.3 changes after the owner commits them.
+- [x] Record the GitHub Actions acceptance run for the Phase 8.3 changes after the owner commits them.
 
 ## Acceptance
 
@@ -35,4 +35,4 @@ Before deployment, verify the [Agent runtime grants](../../../infra/aws/grant-ag
 - Local acceptance passed on 2026-11-29 using `python project/tests/integration/identity_acceptance.py`. The run passed frontend lint, build, and type checks, database migrations and role assertions, 54 Property tests, 9 Engagement tests, 39 Agent tests, 3 Compose job checks, 14 standalone browser checks, and 8 Compose browser checks.
 - On Windows, the acceptance harness ran the POSIX Celery tests inside the Linux Agent image and built the shared image once for Docker Desktop. The harness removed the disposable stack after verification.
 - The Inspector returned the older revision's dark photo and missing width findings after a draft edit. The run verified known width on the newer revision, unavailable photo coverage, zero-photo findings without model use, seller isolation, a single durable result after replay, and preservation of the draft and publication.
-- GitHub Actions is pending for these changes. Keep Phase 8 open and live worker enablement gated until the acceptance result is recorded.
+- GitHub Actions `EstateFlow CI` passed on PR #11 ([run 46233069111](https://github.com/BigBug-Mora/BigBug-university/actions/runs/46233069111)) and on `main` ([run 46234025877](https://github.com/BigBug-Mora/BigBug-university/actions/runs/46234025877)). Phase 8.3 is complete.

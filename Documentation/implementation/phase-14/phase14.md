@@ -45,3 +45,4 @@ Run `python project/tests/integration/identity_acceptance.py` with a disposable 
   - Alembic `upgrade head` (`0004 (head)`), `current --check-heads`, runtime SQL grants (`grant-engagement-runtime.sql`, `grant-property-runtime.sql`, `grant-agent-runtime.sql`), `listings.sql`, and `assert_database.sql` passed.
   - Property suite: 59 passed (`estateflow_property`); Engagement suite: 13 passed (`estateflow_engagement`); Agent suite: 49 passed in the Linux `estateflow-agent-test` container (`test_resilience_and_isolation.py` uses POSIX `prefork`/`SIGKILL`).
   - No-broker `tests/buyer-chat-stack.spec.ts` passed, `jobs_acceptance` (3 checks) passed, and all 11 Compose Playwright specs (including `tests/disclosures-stack.spec.ts`) passed.
+- GitHub Actions `EstateFlow CI` passed on `main` ([run 46247791731](https://github.com/BigBug-Mora/BigBug-university/actions/runs/46247791731)).

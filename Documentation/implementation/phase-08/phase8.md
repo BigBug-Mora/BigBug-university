@@ -8,7 +8,7 @@ Phase 06 supplies verified, ordered photo attachments and scoped S3 reads. Phase
 
 - [x] [8.1 · Authorized revision evidence](phase8.1.md). Expose the minimum Property-owned context and verified media for a claimed inspection job.
 - [x] [8.2 · Inspector workflow and provider adapter](phase8.2.md). Implement bounded photo review, deterministic completeness checks, and typed, evidence-linked findings.
-- [ ] [8.3 · Durable acceptance and live model verification](phase8.3.md). Exercise inspection through the running stack with a mocked provider, then verify the configured live model with fictional inputs before enabling it.
+- [x] [8.3 · Durable acceptance and live model verification](phase8.3.md). Exercise inspection through the running stack with a mocked provider, then verify the configured live model with fictional inputs before enabling it.
 
 ## Ownership and handoff
 
@@ -26,9 +26,9 @@ Phase 06 supplies verified, ordered photo attachments and scoped S3 reads. Phase
 - Reuse the existing job, result, and run tables. Keep `POST /jobs` and `GET /jobs/{job_id}` as the public service contract. Add a versioned Inspector result inside `validated_output` so Phase 09 can identify compatible findings without interpreting Phase 07 fixture results. [Result contract](phase8.2.md#result-contract)
 - Keep findings advisory and tied to their original revision. Phase 10 owns the seller UI presentation. Publication and listing edits remain Property operations. [Job contracts](../../mvp/database/contracts.md#background-jobs-and-hosted-cutover)
 
-## Outstanding verification
+## Verification
 
-Phase 8.3 passed local Compose acceptance and the live text and image checks. Record the GitHub Actions result for the Phase 8.3 changes before closing Phase 8 and enabling live inspection. [Phase 8.3 verification](phase8.3.md#local-and-ci-verification)
+Phase 8.3 passed local Compose acceptance, the live text and image checks, and GitHub Actions `EstateFlow CI` on `main` ([run 46234025877](https://github.com/BigBug-Mora/BigBug-university/actions/runs/46234025877)). [Phase 8.3 verification](phase8.3.md#local-and-ci-verification)
 
 ## Phase acceptance
 
