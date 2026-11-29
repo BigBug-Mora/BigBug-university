@@ -2,7 +2,7 @@
 export const searchKeys = [
   "property_type", "district", "town", "currency", "min_price", "max_price",
   "min_bedrooms", "min_bathrooms", "min_land_area", "land_area_unit",
-  "min_floor_area", "floor_area_unit", "vehicle_access", "limit", "offset",
+  "min_floor_area", "floor_area_unit", "vehicle_access", "limit", "offset", "preferences",
 ] as const;
 export type SearchFilters = Partial<Record<typeof searchKeys[number], string>>;
 const allowed = new Set<string>(searchKeys);
@@ -13,7 +13,8 @@ export function validatedSearchQuery(value: unknown): string | undefined {
   const params = new URLSearchParams(value);
   const seen = new Set<string>();
   for (const [key, text] of params) {
-    if (!allowed.has(key) || seen.has(key) || text.length > 160 || /[\u0000-\u001f\u007f]/.test(text)) return;
+    if (!allowed.has(key) || seen.has(key) || text.length > (key === "preferences" ? 1536 : 160)
+      || /[\u0000-\u001f\u007f]/.test(text)) return;
     seen.add(key);
   }
   return params.toString();

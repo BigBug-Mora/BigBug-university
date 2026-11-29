@@ -9,3 +9,5 @@ services:
           create_host_path: false
   property-service:
     volumes: *rds_ca
+  agent-api:
+    volumes: *rds_ca

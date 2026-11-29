@@ -152,7 +152,8 @@ button:disabled { cursor: wait; opacity: .6; }
 .search-filters fieldset { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: .8rem; min-width: 0; }
 .search-filters legend { margin-bottom: .65rem; font-weight: 600; }
 .search-filters label { display: grid; gap: .3rem; font-size: .85rem; min-width: 0; }
-.search-filters input, .search-filters select { background: var(--background); color: var(--foreground); border: 1px solid var(--border); padding: .6rem; border-radius: .25rem; min-width: 0; width: 100%; }
+.search-filters input, .search-filters select, .search-filters textarea { background: var(--background); color: var(--foreground); border: 1px solid var(--border); padding: .6rem; border-radius: .25rem; min-width: 0; width: 100%; }
+.search-filters textarea { resize: vertical; }
 .buyer-search :focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
 .search-help { font-size: .8rem; line-height: 1.6; }
 .search-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .8rem; }
@@ -167,6 +168,7 @@ button:disabled { cursor: wait; opacity: .6; }
 .search-price { font: 1.6rem/1.2 "Instrument Serif", Georgia, serif; color: var(--foreground); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .search-total { font-size: .9rem; font-variant-numeric: tabular-nums; }
 .search-access { padding: .45rem .6rem; background: var(--surface); border: 1px solid var(--border); border-radius: .25rem; font-size: .8rem; color: var(--foreground); }
+.search-preferences { display: grid; gap: .25rem; font-size: .8rem; overflow-wrap: anywhere; }
 .search-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; border-top: 1px solid var(--border); padding-top: .85rem; }
 .search-metrics dt { font-size: .75rem; color: var(--muted); }
 .search-metrics dd { font-size: .9rem; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }

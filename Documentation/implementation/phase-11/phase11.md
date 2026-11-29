@@ -10,7 +10,7 @@ Baseline is main at `66ce1c1`. Phase 5 supplies the typed Property search, tri-s
 
 - [x] [11.1 · Published search and preferences](phase11.1.md). Extend the Property query and return grounded preference outcomes.
 - [x] [11.2 · Buyer Agent interpretation](phase11.2.md). Interpret a bounded query through a replaceable model adapter and execute it through Property.
-- [ ] [11.3 · Buyer Search UI and acceptance](phase11.3.md). Wire the signed-in entry point, carry structured criteria through navigation, and verify the stack.
+- [x] [11.3 · Buyer Search UI and acceptance](phase11.3.md). Wire the signed-in entry point, carry structured criteria through navigation, and verify the stack.
 
 ## Decisions and Phase 12 compatibility
 
@@ -22,3 +22,9 @@ Baseline is main at `66ce1c1`. Phase 5 supplies the typed Property search, tri-s
 ## Phase acceptance
 
 Run `python project/tests/integration/identity_acceptance.py`. From the signed-in search page, submit a query with a budget, town, and required vehicle access. Verify returned IDs are actual published listings, known false access is excluded, and unknown access is identified as needing confirmation. Verify preferences change ranking without excluding listings, and Back to Search restores the structured criteria and results. Preserve the existing identity, publication, structured search, photos, and job acceptance checks.
+
+## Completion evidence
+
+Local acceptance passed on 2026-11-29 (Asia/Colombo) with 54 Property, 9 Engagement, 31 Agent, 14 standalone Playwright, and 9 Compose Playwright checks. The durable-job HTTP smoke and frontend lint, build, and typecheck also passed. The running development stack kept its ports. The disposable stack used alternate host mappings, and the Agent prefork tests ran in the Linux Agent image. [Subphase 11.3 evidence](phase11.3.md#verification)
+
+The stack checks use fictional identities and a deterministic interpreter. Live Anthropic inference remains unverified.
