@@ -3,6 +3,7 @@
 import argparse
 from io import BytesIO
 import json
+from pathlib import Path
 from urllib.parse import urlsplit
 from uuid import uuid4
 
@@ -125,12 +126,23 @@ def main():
     fixture = load_fixture()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("case", choices=fixture["cases"])
+    parser.add_argument("--photo-out", type=Path, help="Save the generated input PNG for a preparation case.")
     args = parser.parse_args()
+    photo = None
+    if args.photo_out:
+        if fixture["cases"][args.case]["workflow"] == "listing_preparation":
+            photo = case_photo(args.case.split("-")[0])
+        if photo is None:
+            parser.error("Only the house and apartment preparation cases have input photos.")
     try:
         with httpx.Client(timeout=10, follow_redirects=False, trust_env=False) as client:
             setup = seed_case(client, fixture, args.case)
+        if photo is not None:
+            args.photo_out.write_bytes(photo)
     except httpx.HTTPError:
         parser.error("The local fixture stack could not be reached.")
+    except OSError as error:
+        parser.error(str(error))
     except RuntimeError as error:
         parser.error(str(error))
     print(json.dumps(setup, indent=2))

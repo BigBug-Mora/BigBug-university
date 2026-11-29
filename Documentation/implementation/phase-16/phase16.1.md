@@ -12,6 +12,12 @@ For each preparation case, the facilitator saves a synthetic private phone befor
 
 With the acceptance stack running, run `python -m project.tests.integration.workflow_evaluation_seed <case-id>` from the repository root. The CLI returns the seller's public draft facts and disposable listing IDs. A preparation case leaves the target uncreated. A resolution case returns a published target. Apartment cases also get a published distractor. The [seed module](../../../project/tests/integration/workflow_evaluation_seed.py) exposes the generated image for use by the pilot runner.
 
+To walk through a case by hand, start or reset the disposable stack with `python project/tests/integration/identity_acceptance.py --serve`, seed one case, then run `node project/frontend/tests/manual-browser.mjs` to open the seller and three isolated buyer sessions. Use the seeded town to find the listing in the buyer windows. For a preparation case, create the target from the draft facts returned by the seed command. Close the sessions before switching cases. When finished, stop the stack with `python project/tests/integration/identity_acceptance.py --stop`. Starting or stopping the stack clears its disposable data.
+
+Use `--photo-out <path.png>` with the house or apartment preparation seed command to generate the same input image for manual upload.
+
+These commands support manual website checks using deterministic app responses. Scored human trials still require a way to supply human decisions at the same boundary as the automated approaches.
+
 ## Case sheets
 
 ### House preparation
