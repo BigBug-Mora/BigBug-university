@@ -13,6 +13,7 @@ from psycopg.types.json import Jsonb
 from project.services.engagement.accounts import AccountStoreUnavailable
 from project.services.engagement.inquiries import inquiry_routes
 from project.shared.inquiries import InquiryProgress
+from project.shared.inquiry_answers import CurrentAnswerOut
 
 
 NO_STORE = {"Cache-Control": "no-store"}
@@ -74,6 +75,20 @@ class DisclosureNoticeOut(BaseModel):
     decision_id: UUID | None = None
 
 
+class InquiryDeliveryOut(BaseModel):
+    inquiry_id: UUID
+    group_id: UUID
+    resolution_id: UUID
+    fact_key: str
+    display_name: str
+    original_question: str
+    outcome: Literal["answered", "declined"]
+    answer_id: UUID | None = None
+    applied_revision_id: UUID | None = None
+    wording: str | None = None
+    resolved_at: datetime
+
+
 class MessageOut(BaseModel):
     id: UUID
     conversation_id: UUID
@@ -85,6 +100,7 @@ class MessageOut(BaseModel):
     reply_actions: dict | None = None
     disclosure_notice: DisclosureNoticeOut | None = None
     inquiry: InquiryProgress | None = None
+    inquiry_delivery: InquiryDeliveryOut | None = None
     created_at: datetime
 
 
@@ -102,6 +118,7 @@ class ClaimTurnOut(BaseModel):
     user_message: MessageOut
     reply_message: MessageOut | None = None
     recent_messages: list[MessageOut] = Field(default_factory=list)
+    current_answers: dict[str, CurrentAnswerOut] = Field(default_factory=dict)
 
 
 class TurnCompletionOut(BaseModel):
@@ -174,6 +191,21 @@ class ConversationStore:
                 current_status=row["disclosure_current_status"],
                 decision_id=row.get("disclosure_decision_id"),
             )
+        delivery = None
+        if row["message_kind"] in ("shared_answer", "inquiry_status") and row.get("delivery_resolution_id"):
+            delivery = InquiryDeliveryOut(
+                inquiry_id=row["delivery_inquiry_id"],
+                group_id=row["delivery_group_id"],
+                resolution_id=row["delivery_resolution_id"],
+                fact_key=row["delivery_fact_key"],
+                display_name=row["delivery_display_name"],
+                original_question=row["delivery_original_question"],
+                outcome=row["delivery_outcome"],
+                answer_id=row.get("delivery_answer_id"),
+                applied_revision_id=row.get("delivery_applied_revision_id"),
+                wording=row.get("delivery_wording"),
+                resolved_at=row["delivery_resolved_at"],
+            )
         return MessageOut(
             id=row["id"],
             conversation_id=row["conversation_id"],
@@ -186,8 +218,22 @@ class ConversationStore:
             disclosure_notice=notice,
             inquiry=(InquiryProgress(inquiry_id=row["inquiry_id"], status=row["inquiry_status"])
                      if row.get("inquiry_id") else None),
+            inquiry_delivery=delivery,
             created_at=row["created_at"],
         )
+
+    def _current_answers(self, db, listing_id: UUID) -> dict[str, CurrentAnswerOut]:
+        rows = db.execute(
+            """SELECT ca.fact_key, sa.id AS answer_id, sa.applied_revision_id,
+                      ap.fact_version_id, ap.wording, ap.reviewed_evidence AS evidence, sa.shared_at
+               FROM engagement.current_answers ca
+               JOIN engagement.shared_answers sa ON sa.id = ca.answer_id
+               JOIN engagement.answer_proposals ap ON ap.id = sa.proposal_id
+               WHERE ca.listing_id = %s AND ap.reviewed_evidence IS NOT NULL
+               ORDER BY ca.fact_key""",
+            (listing_id,),
+        ).fetchall()
+        return {row["fact_key"]: CurrentAnswerOut.model_validate(row) for row in rows}
 
     def _turn_fields(self) -> str:
         return "id, conversation_id, client_action_id, status, attempt_no, failure_code, created_at, finished_at"
@@ -211,13 +257,30 @@ class ConversationStore:
                               dr.request_kind AS disclosure_request_kind,
                               dr.status AS disclosure_current_status,
                               dd.outcome AS disclosure_decision_outcome,
-                              i.id AS inquiry_id, g.status AS inquiry_status
+                              i.id AS inquiry_id, g.status AS inquiry_status,
+                              idel.inquiry_id AS delivery_inquiry_id,
+                              idel.group_id AS delivery_group_id,
+                              idel.resolution_id AS delivery_resolution_id,
+                              ir.fact_key AS delivery_fact_key,
+                              fd.display_name AS delivery_display_name,
+                              di.original_question AS delivery_original_question,
+                              ir.outcome AS delivery_outcome,
+                              ir.answer_id AS delivery_answer_id,
+                              sa.applied_revision_id AS delivery_applied_revision_id,
+                              ap.wording AS delivery_wording,
+                              ir.resolved_at AS delivery_resolved_at
                        FROM engagement.messages m
                        LEFT JOIN engagement.turns t ON t.id=m.turn_id
                        LEFT JOIN engagement.disclosure_requests dr ON dr.id=m.disclosure_request_id
                        LEFT JOIN engagement.disclosure_decisions dd ON dd.id=m.disclosure_decision_id
                        LEFT JOIN engagement.inquiries i ON i.buyer_conversation_id=m.conversation_id AND i.offer_message_id=m.id
                        LEFT JOIN engagement.inquiry_groups g ON g.id=i.group_id
+                       LEFT JOIN engagement.inquiry_deliveries idel ON idel.conversation_id=m.conversation_id AND idel.message_id=m.id
+                       LEFT JOIN engagement.inquiries di ON di.id=idel.inquiry_id
+                       LEFT JOIN engagement.inquiry_resolutions ir ON ir.id=idel.resolution_id
+                       LEFT JOIN property.fact_definitions fd ON fd.fact_key=ir.fact_key
+                       LEFT JOIN engagement.shared_answers sa ON sa.id=ir.answer_id
+                       LEFT JOIN engagement.answer_proposals ap ON ap.id=sa.proposal_id
                        WHERE m.conversation_id=%s
                        ORDER BY m.sequence_no ASC""",
                     (conversation_id,),
@@ -363,6 +426,7 @@ class ConversationStore:
                         turn=TurnOut.model_validate(turn_row),
                         user_message=MessageOut.model_validate(user_msg),
                         recent_messages=[MessageOut.model_validate(m) for m in prior],
+                        current_answers=self._current_answers(db, command.listing_id),
                     )
         except psycopg.Error:
             raise AccountStoreUnavailable from None

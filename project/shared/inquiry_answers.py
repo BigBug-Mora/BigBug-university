@@ -1,5 +1,6 @@
-"""Seller inquiry review contracts."""
+"""Seller inquiry review and sharing contracts."""
 
+from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -64,8 +65,48 @@ class AnswerProposal(StageAnswer):
     id: UUID
     listing_id: UUID
     fact_version_id: UUID | None = None
+    shared_answer_id: UUID | None = None
+    applied_revision_id: UUID | None = None
     visibility: Literal["listing_property_chat"] = "listing_property_chat"
 
 
 class ClarifyAnswer(InquiryModel):
     clarification: Wording
+
+
+class SellerDecisionAction(InquiryModel):
+    action_id: UUID
+
+
+class SharedAnswerOut(InquiryModel):
+    id: UUID
+    listing_id: UUID
+    fact_key: FactKey
+    proposal_id: UUID
+    applied_revision_id: UUID
+    supersedes_answer_id: UUID | None = None
+    shared_at: datetime
+    group_id: UUID | None = None
+    resolution_id: UUID | None = None
+    delivered_count: int = 0
+    visibility: Literal["listing_property_chat"] = "listing_property_chat"
+
+
+class DeclinedInquiryOut(InquiryModel):
+    resolution_id: UUID
+    listing_id: UUID
+    group_id: UUID
+    fact_key: FactKey
+    outcome: Literal["declined"] = "declined"
+    resolved_at: datetime
+    delivered_count: int = 0
+
+
+class CurrentAnswerOut(InquiryModel):
+    fact_key: FactKey
+    answer_id: UUID
+    applied_revision_id: UUID
+    fact_version_id: UUID | None = None
+    wording: Wording
+    evidence: AnswerEvidence
+    shared_at: datetime

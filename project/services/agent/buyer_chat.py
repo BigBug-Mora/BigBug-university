@@ -1,6 +1,7 @@
 """Bounded LangGraph Property Chat workflow for one verified buyer and published listing."""
 
 import asyncio
+from decimal import Decimal, InvalidOperation
 import json
 import re
 from time import monotonic
@@ -85,6 +86,7 @@ Choose one decision_kind:
 class ChatState(TypedDict, total=False):
     evidence: BuyerListingEvidence
     recent_messages: list[dict]
+    current_answers: dict[str, dict]
     user_text: str
     prompt_payload: str
     reply: ToolReply
@@ -99,7 +101,36 @@ def redact_sensitive(text: str) -> str:
     return cleaned
 
 
-def _format_fact_line(evidence: BuyerListingEvidence, key: str) -> str:
+def _matches_current_answer(fact: BuyerFact, answer: dict) -> bool:
+    if fact.state != "known" or not isinstance(answer, dict):
+        return False
+    ev = answer.get("evidence")
+    if not isinstance(ev, dict):
+        return False
+    ans_val = ev.get("value")
+    if fact.value_kind == "number":
+        if fact.value is None or ans_val is None or isinstance(fact.value, bool) or isinstance(ans_val, bool):
+            return False
+        try:
+            if Decimal(str(fact.value)) != Decimal(str(ans_val)):
+                return False
+        except InvalidOperation:
+            return False
+    elif fact.value_kind == "boolean":
+        if not isinstance(fact.value, bool) or not isinstance(ans_val, bool) or fact.value != ans_val:
+            return False
+    elif not isinstance(fact.value, str) or not isinstance(ans_val, str) or fact.value != ans_val:
+        return False
+    return (
+        fact.unit == ev.get("unit")
+        and fact.approximate == ev.get("approximate")
+        and fact.source_kind == ev.get("source_kind")
+        and fact.qualifier == ev.get("qualifier")
+        and fact.certainty == ev.get("certainty")
+    )
+
+
+def _format_fact_line(evidence: BuyerListingEvidence, key: str, current_answers: dict | None = None) -> str:
     if key == "district":
         return f"District: {evidence.district} (public listing location)."
     if key == "town":
@@ -137,7 +168,13 @@ def _format_fact_line(evidence: BuyerListingEvidence, key: str) -> str:
     if fact.certainty:
         notes.append(fact.certainty)
     suffix = f" ({'; '.join(notes)})" if notes else ""
-    return f"{fact.display_name}: {rendered_val}{suffix}."
+    line = f"{fact.display_name}: {rendered_val}{suffix}."
+    answer = (current_answers or {}).get(key)
+    if answer is not None and _matches_current_answer(fact, answer):
+        wording = answer.get("wording")
+        if isinstance(wording, str) and wording.strip():
+            return f"{line} Seller answer: {redact_sensitive(wording.strip())}"
+    return line
 
 
 def _fact_label(evidence: BuyerListingEvidence, key: str, decision: ChatDecision) -> str:
@@ -151,12 +188,14 @@ def _fact_label(evidence: BuyerListingEvidence, key: str, decision: ChatDecision
     return key.replace("_", " ")
 
 
-def _validate_and_render(evidence: BuyerListingEvidence, decision: ChatDecision) -> tuple[str, dict | None]:
+def _validate_and_render(
+    evidence: BuyerListingEvidence, decision: ChatDecision, current_answers: dict | None = None,
+) -> tuple[str, dict | None]:
     if decision.listing_id is not None and decision.listing_id != evidence.listing_id:
         raise ValueError("Model decision referenced another listing")
 
     cited = list(dict.fromkeys(decision.cited_fact_keys))
-    cited_lines = [_format_fact_line(evidence, key) for key in cited]
+    cited_lines = [_format_fact_line(evidence, key, current_answers) for key in cited]
 
     if decision.decision_kind == "answer":
         if not cited_lines:
@@ -280,7 +319,9 @@ def build_chat_graph(decide_fn):
 
     def validate_and_render(state: ChatState) -> ChatState:
         decision = ChatDecision.model_validate(state["reply"].data)
-        body, actions = _validate_and_render(state["evidence"], decision)
+        body, actions = _validate_and_render(
+            state["evidence"], decision, state.get("current_answers"),
+        )
         return {"rendered_body": body, "reply_actions": actions}
 
     graph = StateGraph(ChatState)
@@ -356,6 +397,7 @@ def submit_buyer_turn(settings, services, decide_fn, actor,
             result = workflow.invoke({
                 "evidence": evidence,
                 "recent_messages": claim.get("recent_messages", []),
+                "current_answers": claim.get("current_answers", {}),
                 "user_text": command.message,
             })
         metrics = result["reply"].metrics

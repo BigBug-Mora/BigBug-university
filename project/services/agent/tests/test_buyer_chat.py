@@ -61,6 +61,7 @@ class BuyerChatTests(AgentCase):
             ],
         }
         self.history_messages = []
+        self.current_answers = {}
         self.claim_state = "claimed"
         self.completed_replay = None
         self.engagement_posts = []
@@ -126,6 +127,7 @@ class BuyerChatTests(AgentCase):
                                      "reply_actions": None, "created_at": "2026-11-29T00:00:00Z"},
                     "reply_message": None,
                     "recent_messages": self.history_messages,
+                    "current_answers": self.current_answers,
                 })
             if path == f"/conversations/{self.conv_id}/turns/{self.turn_id}/complete":
                 body = json.loads(request.content)
@@ -346,3 +348,54 @@ class BuyerChatTests(AgentCase):
         recovered = self._turn("Is there water?", action_id=action)
         self.assertEqual(recovered.status_code, 200, recovered.text)
         self.assertEqual(redact_sensitive("Bearer abc.def.ghi sk-ant-12345"), "[REDACTED] [REDACTED]")
+
+    def test_current_approved_wording_displays_only_when_matching_property_evidence(self):
+        self.evidence["facts"]["access_road_width"] = {
+            "fact_key": "access_road_width",
+            "display_name": "Access road width",
+            "value_kind": "number",
+            "storage_kind": "versioned",
+            "state": "known",
+            "value": "15",
+            "unit": "ft",
+            "approximate": True,
+            "source_kind": "seller",
+            "qualifier": "near the gate",
+        }
+        self.current_answers = {
+            "access_road_width": {
+                "fact_key": "access_road_width",
+                "answer_id": str(uuid4()),
+                "applied_revision_id": str(uuid4()),
+                "fact_version_id": str(uuid4()),
+                "wording": "About 15 feet, near the gate",
+                "evidence": {
+                    "value": "15",
+                    "unit": "ft",
+                    "approximate": True,
+                    "qualifier": "near the gate",
+                    "certainty": None,
+                    "source_kind": "seller",
+                },
+                "shared_at": "2026-11-29T00:00:00Z",
+            }
+        }
+        self.decide.return_value = ToolReply({
+            "listing_id": str(self.listing),
+            "decision_kind": "answer",
+            "cited_fact_keys": ["access_road_width"],
+        }, RunMetrics("claude-haiku-5-5", 100, 20, 10))
+
+        matched = self._turn("How wide is the access road?")
+        self.assertEqual(matched.status_code, 200, matched.text)
+        self.assertIn("Seller answer: About 15 feet, near the gate", matched.json()["reply_message"]["body"])
+
+        # After a later publish changes Property's value to 13 ft, stale current_answers wording is suppressed.
+        self.evidence["facts"]["access_road_width"]["value"] = "13"
+        self.evidence["facts"]["access_road_width"]["approximate"] = False
+        self.evidence["facts"]["access_road_width"]["qualifier"] = None
+        superseded = self._turn("How wide is the access road now?")
+        self.assertEqual(superseded.status_code, 200, superseded.text)
+        body = superseded.json()["reply_message"]["body"]
+        self.assertIn("Access road width: 13 ft", body)
+        self.assertNotIn("About 15 feet, near the gate", body)

@@ -115,7 +115,8 @@ def inquiry_routes(require_actor, connect):
         try:
             with connect() as db:
                 db.isolation_level = psycopg.IsolationLevel.READ_COMMITTED
-                return confirm_offer(db, account_id, conversation_id, offer_id, command)
+                with db.transaction():
+                    return confirm_offer(db, account_id, conversation_id, offer_id, command)
         except psycopg.Error:
             raise HTTPException(503, "Service unavailable") from None
 
