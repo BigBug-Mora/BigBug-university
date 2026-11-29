@@ -37,6 +37,10 @@ class PhotoTests(StoreCase):
         return self.client.post(self.path + "/" + photo["id"] + "/verify",
                                 headers=self.owner if headers is None else headers)
 
+    def test_upload_accepts_commas_in_image_filename(self):
+        _, result = self.upload(filename="Property photo Nov 29, 2026, 10_27 PM.png")
+        self.assertEqual(result["photo"]["upload_status"], "pending")
+
     def test_valid_types_and_idempotent_verification(self):
         for mime, ext, header in [("image/jpeg", "jpg", b"\xff\xd8\xff"),
                                   ("image/png", "png", b"\x89PNG\r\n\x1a\n"),

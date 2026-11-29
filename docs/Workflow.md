@@ -28,6 +28,17 @@ flowchart LR
 
 The frontend carries verified user context to the receiving service. Property owns listing revisions, uploads, search, and publication. Engagement owns conversations, inquiries, answer deliveries, and grants. The Agent API coordinates interactive work, and the worker handles inspection and showcase jobs. [Container responsibilities](../Documentation/mvp/containers/containers.md)
 
+## Agent handoffs and decisions
+
+| Agent | Reads | Produces and hands off |
+| --- | --- | --- |
+| Seller Agent | Seller conversation and facts from the active draft revision | Proposed fact changes for seller confirmation. A confirmed draft provides the input for inspection and showcase generation. |
+| Property Inspector Agent | Saved revision and its attached photos | Revision-specific findings and suggestions. The showcase workflow can use compatible findings as context. |
+| Property Showcase Creator Agent | Saved revision, photo references, and compatible inspection findings | Editable listing copy and photo selections for seller review, preview, and publication. |
+| Buyer Agent | Search requirements, published listing facts, and approved answers for the active listing | Structured search or a grounded reply. Missing facts can become an inquiry after buyer confirmation and a reusable answer after seller approval. |
+
+Typed facts and revision identifiers travel between services. A stale job result cannot replace a newer draft. An inspection suggestion can flag a missing measurement, and confirmation is required before a proposed fact is saved. A private phone or exact location uses a buyer-specific grant through Engagement. [Agent design](../Documentation/mvp/agent-details/agent-details.md#7-workflow-coordinator-and-shared-records) · [Recorded handoff example](samples/README.md#house-preparation)
+
 ## Seller prepares and publishes a listing
 
 1. The seller creates a draft, enters known property facts, saves a private contact number, and attaches photos. The Property service verifies photo uploads before allowing them in a saved revision. Unknown facts stay unset.
@@ -52,4 +63,4 @@ Agent API records each accepted background job and its dispatch instruction in P
 
 Run the automated checks or launch the disposable website using the [repository setup instructions](../README.md#run-the-full-mvp-locally). The repository includes fictional [database inputs](../project/tests/fixtures/listings.sql), generated [photo inputs](../project/tests/fixtures/inspection_scene.py), and [browser scenarios](../project/frontend/tests/release-workflow-stack.spec.ts). CI uses deterministic model responses and local identity and object-storage fixtures. The shared AWS rehearsal used Cognito, S3, RDS, and live Claude calls. [Release verification](../Documentation/implementation/phase-15/phase15.md)
 
-The [project details](PROJECT_DETAILS.md#sample-input-and-output) include a redacted example captured from the disposable application and links to the acceptance evidence.
+The [sample walkthroughs](samples/README.md) include the fictional inputs and redacted excerpts captured from the disposable application. The [project details](PROJECT_DETAILS.md#verification-and-benchmark-status) summarize the acceptance evidence and comparative evaluation status.

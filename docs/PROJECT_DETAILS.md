@@ -8,6 +8,8 @@ BigBug · Innodata AI Catalyst ’26 University Track
 
 Sellers often prepare property information and photos across several steps. Buyers have to follow up when listings omit details such as access road width, vehicle access, or the conditions for receiving an exact address. EstateFlow aims to reduce this repeated work by helping sellers prepare consistent listings and keeping approved answers tied to the correct property.
 
+An analysis of more than 7,000 apartment listings in Poznań found gaps in how sellers described property condition and discrepancies between some rental descriptions and their photos. Across 13 EU countries, Eurostat collected about 30 million usable offers from 6.7 million distinct properties and identified missing data and uneven coverage as challenges. These studies show where listing quality matters at market scale. EstateFlow focuses on the narrower step of recording which facts a seller has confirmed and carrying them through to buyers. [Poznań listing study](https://doi.org/10.1007/s10901-023-10043-z) · [Eurostat residential listing data study](https://cros.ec.europa.eu/book-page/residential-real-estate-indices-based-web-data)
+
 The MVP lets sellers publish houses, apartments, and land after review. Buyers can find published listings, ask questions, and open private details that a seller specifically grants to them. The project tests whether specialist agent handoffs improve these workflows when compared with a single general-purpose agent and a human doing the same tasks.
 
 ## Features
@@ -56,35 +58,15 @@ Routine automated and manual fixture checks use deterministic agent responses wi
 | Clean local acceptance on `e93b1ef` | 14 standalone and 18 Compose browser tests passed, along with the Python service and job suites. |
 | GitHub Actions | The matching `e93b1ef` run and the PR #18 acceptance check both passed. |
 | Shared AWS rehearsal | House, apartment, and land workflows passed with separate Cognito test accounts using shared AWS dependencies. |
-| Comparative evaluation | Six cases, a trial protocol, and a scoring tool are implemented. Scored four-agent, single-agent, and human results are pending. |
+| Comparative evaluation | Six fictional cases, a trial protocol, and a scoring tool are available. Scored trials for all three approaches remain pending. The baseline adapter needed to exercise equivalent app operations is still open. |
 | Hosted deployment | The application has been verified locally with shared AWS dependencies. Hosted rollout and verification remain pending. |
 
-The planned evaluation measures correctness, provenance, workflow outcome, authorization, elapsed and hands-on time, token use, and model cost. It defines one trial per case and approach. The reported acceptance tests establish workflow behavior and reliability. The project has yet to measure comparative effectiveness, operational scale, or use with representative real-world listings. [Phase 15 results](../Documentation/implementation/phase-15/phase15.md) · [Phase 15 CI](https://github.com/BigBug-Mora/BigBug-university/actions/runs/46283331809) · [PR #18 CI](https://github.com/BigBug-Mora/BigBug-university/actions/runs/46291165939) · [Evaluation protocol](../Documentation/implementation/phase-16/phase16.1.md)
+The evaluation plans 18 trials across house, apartment, and land cases. Each case uses the same evidence and scripted approvals for the four-agent workflow, a single generalist using the same Claude model, and a human participant. The rubric scores factual accuracy, provenance, workflow outcome, authorization, elapsed and hands-on time, token use, and model cost. The acceptance tests establish workflow behavior under their stated conditions. Comparative effectiveness, operating capacity, and performance on representative real-world listings remain unmeasured. [Phase 15 results](../Documentation/implementation/phase-15/phase15.md) · [Phase 15 CI](https://github.com/BigBug-Mora/BigBug-university/actions/runs/46283331809) · [PR #18 CI](https://github.com/BigBug-Mora/BigBug-university/actions/runs/46291165939) · [Evaluation protocol](../Documentation/implementation/phase-16/phase16.1.md)
 
 ## Sample input and output
 
-These excerpts were captured on the disposable stack at application revision `0537c77`. The examples use fictional data and deterministic model responses. Transient identifiers are omitted.
-
-**Plot search.** A seller publishes approximately 20 perches at LKR 350,000 per perch and leaves vehicle access unknown. A signed-in buyer filters for land in the fixture town with a maximum price of LKR 7,000,000 and vehicle access required. The search returns the plot with the calculated total and flags access for confirmation.
-
-```json
-{
-  "property_type": "land",
-  "entered_price": "350000.00",
-  "price_area_unit": "perch",
-  "land_area": "20.000000",
-  "land_area_unit": "perch",
-  "land_area_approximate": true,
-  "total_asking_price": "7000000.00",
-  "vehicle_access": null,
-  "match_status": "needs_confirmation"
-}
-```
-
-**Inspection and showcase handoff.** A fictional house has a dark entrance photo and an unknown road width. The inspection job moved from `queued` to `succeeded` in one attempt. The showcase job then succeeded in one attempt. Its stored record references that successful inspection for the same input revision, and its output lists `access_road_width` as a missing field.
-
-**Property Chat.** A buyer asks “How wide is the access road?” The saved reply was “Access road width is not confirmed in the listing evidence yet. Would you like to ask the seller? (Ask the seller for the access road width in feet or metres.)” The buyer can then confirm the request through Property Chat. [Fictional case inputs](../project/tests/fixtures/workflow-evaluation-v1.json) · [Fixture seeder](../project/tests/integration/workflow_evaluation_seed.py) · [End-to-end browser scenarios](../project/frontend/tests/release-workflow-stack.spec.ts)
+The [sample walkthroughs](samples/README.md) include a generated house photo, an inspection-to-showcase handoff, a recorded plot search result, and a recorded Property Chat reply. The [fictional case inputs](../project/tests/fixtures/workflow-evaluation-v1.json) define the wider evaluation set.
 
 ## Scope and limitations
 
-The MVP focuses on listing preparation, discovery, ordinary inquiries, and protected disclosures. Generated copy and inspection findings may be incomplete, so users review them before publishing or sharing. Verified AWS integration used fictional cases and a shared development environment. Market comparisons, pricing advice, and viewing appointments belong to the wider product scope. [MVP scope](../Documentation/mvp/agent-details/agent-details.md)
+The MVP focuses on listing preparation, discovery, ordinary inquiries, and protected disclosures. Generated copy and inspection findings may be incomplete, so users review them before publishing or sharing. The fictional scenarios do not measure performance across languages, markets, or lighting conditions beyond the supplied examples. Verified AWS integration used fictional cases and a shared development environment. Market comparisons, pricing advice, and viewing appointments belong to the wider product scope. [MVP scope](../Documentation/mvp/agent-details/agent-details.md)

@@ -25,7 +25,7 @@ class Upload(Input):
 
     @model_validator(mode="after")
     def safe_filename(self):
-        if (not re.fullmatch(r"[\w .()-]+\.[A-Za-z]+", self.filename)
+        if (not re.fullmatch(r"[\w .,()-]+\.[A-Za-z]+", self.filename)
                 or self.filename.rsplit(".", 1)[-1].lower() not in EXTENSIONS[self.content_type]):
             raise ValueError("Use an image filename matching its type")
         return self

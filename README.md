@@ -1,30 +1,36 @@
 # EstateFlow
 
-EstateFlow is a four-agent property marketplace MVP for the Innodata AI Catalyst ’26 University Track. Sellers prepare and publish houses, apartments, and land. Signed-in buyers search listings, ask questions, and request selected private details. Publication, seller answers, and disclosure grants require an explicit seller decision.
+BigBug · Innodata AI Catalyst ’26 University Track · Phase 1
 
-[Original proposal](docs/Proposal.docx) · [Workflow and architecture](docs/Workflow.md) · [Project details, disclosures, and verification](docs/PROJECT_DETAILS.md)
+EstateFlow is a four-agent property marketplace MVP. Sellers prepare and publish houses, apartments, and land. Signed-in buyers search listings, ask questions, and request selected private details. Publication, seller answers, and disclosure grants require an explicit seller decision.
+
+| Submission materials | Contents |
+| --- | --- |
+| [Original proposal](docs/Proposal.docx) | Competition proposal |
+| [Workflow](docs/Workflow.md) | Architecture, agent handoffs, approval points, and recovery |
+| [Project details](docs/PROJECT_DETAILS.md) | Objectives, technical design, AI disclosures, verification, and benchmark status |
+| [Sample inputs and outputs](docs/samples/README.md) | Reproducible fictional inputs and recorded application excerpts |
+| [Implementation roadmap](Documentation/implementation/roadmap.md) | Milestones, phase plans, and acceptance evidence |
 
 ## Run the full MVP locally
 
-Install Python 3.14, Node.js 24, and Docker with the Compose plugin. Start Docker and run these commands from the repository root in PowerShell.
+Install Python 3.14, Node.js 24, and Docker with the Compose plugin and a Linux container engine. Start Docker and run these commands from the repository root in PowerShell. The local walkthrough needs no AWS or Anthropic credentials.
 
 ```powershell
 python -m venv .venv
 $python = ".\.venv\Scripts\python.exe"
-& $python -m pip install -r project/requirements.txt -r project/services/property/tests/requirements.txt -r project/services/engagement/tests/requirements.txt -r project/services/agent/requirements.txt
+& $python -m pip install -r project/requirements.txt -r project/services/property/tests/requirements.txt -r project/services/engagement/tests/requirements.txt
 Push-Location project/frontend
 npm.cmd ci
 npx.cmd playwright install chromium
 Pop-Location
 ```
 
-Run the automated acceptance suite. It prepares a disposable database, checks the service and browser workflows, and shuts down its test containers on exit.
+On macOS or Linux, use `python3.14` to create the environment, `.venv/bin/python` for the Python commands, `npm` and `npx` instead of the `.cmd` commands, and your shell's directory navigation commands. On Linux, run `npx playwright install --with-deps chromium` to install Chromium's system dependencies.
 
-```powershell
-& $python project/tests/integration/identity_acceptance.py
-```
+### Walk through the MVP
 
-To open the website for manual testing, start the disposable stack, load a fictional listing, and open separate seller and buyer sessions. The app URL is [127.0.0.1:3000](http://127.0.0.1:3000). The fixture path uses simulated identity, object storage, and agent responses and requires no cloud credentials.
+Start the disposable stack, load a fictional house, and open separate seller and buyer sessions. This path uses local identity and object-storage fixtures and deterministic agent responses. The website runs at [127.0.0.1:3000](http://127.0.0.1:3000). Stop any other EstateFlow instance using ports 3000, 8000, or 8002 before starting this stack.
 
 ```powershell
 & $python project/tests/integration/identity_acceptance.py --serve
@@ -32,13 +38,23 @@ To open the website for manual testing, start the disposable stack, load a ficti
 node project/frontend/tests/manual-browser.mjs
 ```
 
-Find the published house using the town printed by the seed command. Ask about access road width as a buyer and confirm the inquiry. In the seller window, open Seller Assistant, select the inquiry, and enter “About 16 feet, near the gate.” Review and share the answer, then refresh the buyer's chat to see it. Press Ctrl+C in the browser launcher when finished and stop the disposable stack.
+1. In the first buyer session, use the town printed by the seed command to find the house. Open Property Chat, ask “How wide is the access road?” and select **Ask the seller**.
+2. In the seller session, open the matching listing in the workspace and select **Open Seller Assistant**. Select **Inquiry: Access road width**, enter “About 15 feet,” and send the message. Review the proposed answer and select **Share answer**.
+3. Refresh the buyer's chat and inspect the seller's reply. Press Ctrl+C in the browser launcher when finished, then stop the disposable stack.
 
 ```powershell
 & $python project/tests/integration/identity_acceptance.py --stop
 ```
 
-Run the suite and manual stack in sequence. Both use the same disposable Compose project and reset its data. For more cases and sample outputs, see the [case sheets](Documentation/implementation/phase-16/phase16.1.md#case-sheets) and [project details](docs/PROJECT_DETAILS.md#sample-input-and-output).
+To try listing preparation, natural-language search, or protected disclosure, use the [sample walkthroughs and outputs](docs/samples/README.md) and [case sheets](Documentation/implementation/phase-16/phase16.1.md#case-sheets).
+
+### Run automated acceptance
+
+Run the suite after stopping the manual stack. Both modes use the same disposable Compose project and reset its data. The suite checks database migrations, service behavior, job recovery, and browser workflows, then tears down its test containers.
+
+```powershell
+& $python project/tests/integration/identity_acceptance.py
+```
 
 ## Run the frontend sign-in checks
 
