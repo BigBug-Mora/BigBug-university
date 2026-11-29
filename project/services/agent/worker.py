@@ -1,4 +1,5 @@
 """Celery transport entrypoint; PostgreSQL owns execution attempts and results."""
+import logging
 import os
 import socket
 from uuid import UUID
@@ -50,6 +51,9 @@ def run_job(settings, message):
 
 
 def create_celery(settings):
+    # HTTP request logging can include signed media URLs and service credentials.
+    logging.getLogger("httpx2").setLevel(logging.WARNING)
+    logging.getLogger("httpcore2").setLevel(logging.WARNING)
     app = Celery("estateflow", broker=settings.broker_url, set_as_current=False)
     app.conf.update(task_queues=(topology(settings),), task_default_queue=settings.queue,
         task_default_exchange="estateflow.jobs", task_default_exchange_type="direct", task_default_routing_key=settings.queue,
