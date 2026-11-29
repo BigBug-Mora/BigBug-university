@@ -55,12 +55,12 @@ def listing_routes(require_frontend_actor):
     return router
 
 
-def published_routes(require_frontend_actor):
+def published_routes(require_frontend_actor, require_search_actor):
     router = APIRouter(prefix="/published-listings")
     actor = Depends(require_frontend_actor)
 
     @router.get("")
-    def search_published(query: Annotated[SearchQuery, Query()], _buyer=actor):
+    def search_published(query: Annotated[SearchQuery, Query()], _buyer=Depends(require_search_actor)):
         with transaction() as db:
             return search.search(db, query)
 

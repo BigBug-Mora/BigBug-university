@@ -4,8 +4,8 @@ from decimal import Decimal
 
 from fastapi.encoders import jsonable_encoder
 from psycopg import sql
+from project.shared.search_contract import SearchCriteria, SearchQuery
 
-from .models import SearchQuery
 from .media import with_url
 
 
@@ -13,7 +13,7 @@ def literal_substring(value):
     return "%" + value.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%"
 
 
-def filters(query: SearchQuery):
+def filters(query: SearchCriteria, *, preference=False):
     clauses, values = [], []
     for key in ("property_type", "currency"):
         value = getattr(query, key)
@@ -41,8 +41,12 @@ def filters(query: SearchQuery):
                 (SELECT square_metres FROM property.area_units WHERE code=%s)""").format(
                     sql.Identifier(column), sql.Identifier(alias)))
             values.extend((area, unit))
-    vehicle_clause = {"required": "v.vehicle_access IS NOT FALSE", "confirmed": "v.vehicle_access IS TRUE",
-                      "none": "v.vehicle_access IS FALSE"}.get(query.vehicle_access)
+    if preference:
+        vehicle_clause = {"required": "v.vehicle_access", "confirmed": "v.vehicle_access",
+                          "none": "NOT v.vehicle_access"}.get(query.vehicle_access)
+    else:
+        vehicle_clause = {"required": "v.vehicle_access IS NOT FALSE", "confirmed": "v.vehicle_access IS TRUE",
+                          "none": "v.vehicle_access IS FALSE"}.get(query.vehicle_access)
     if vehicle_clause:
         clauses.append(sql.SQL(vehicle_clause))
     return sql.SQL(" AND ").join(clauses) if clauses else sql.SQL("TRUE"), values
@@ -50,6 +54,12 @@ def filters(query: SearchQuery):
 
 def search(db, query: SearchQuery):
     where, values = filters(query)
+    preferences = query.preference_criteria()
+    expressions, preference_values = [], []
+    for criteria in preferences:
+        expression, arguments = filters(criteria, preference=True)
+        expressions.append(sql.SQL("({})").format(expression))
+        preference_values.extend(arguments)
     # MATERIALIZED and the lateral page preserve an exact total even beyond the
     # final page, in the same statement snapshot as the returned records.
     statement = sql.SQL("""
@@ -59,6 +69,7 @@ def search(db, query: SearchQuery):
                         WHEN v.vehicle_access IS FALSE THEN 'false' ELSE 'unknown' END AS vehicle_access_status,
                    CASE WHEN %s AND v.vehicle_access IS NULL THEN 'needs_confirmation'
                         ELSE 'matched' END AS match_status,
+                   ARRAY[{}]::boolean[] AS preference_matches,
                    (SELECT jsonb_build_object('photo_id',g.photo_id,'caption',g.caption,
                                'object_key',p.object_key,'object_version',p.object_version)
                     FROM property.showcase_photos g JOIN property.photos p ON p.id=g.photo_id
@@ -72,15 +83,22 @@ def search(db, query: SearchQuery):
         SELECT totals.search_total, page.* FROM (SELECT count(*) AS search_total FROM matches) totals
         LEFT JOIN LATERAL (
             SELECT * FROM matches
-            ORDER BY (match_status='needs_confirmation') ASC, published_at DESC, listing_id ASC
+            ORDER BY (match_status='needs_confirmation') ASC,
+                     cardinality(array_positions(preference_matches, TRUE)) DESC,
+                     published_at DESC, listing_id ASC
             LIMIT %s OFFSET %s
         ) page ON TRUE
-    """).format(where)
-    rows = db.execute(statement, [query.vehicle_access == "required", *values, query.limit, query.offset]).fetchall()
+    """).format(sql.SQL(", ").join(expressions), where)
+    rows = db.execute(statement, [query.vehicle_access == "required", *preference_values,
+                                 *values, query.limit, query.offset]).fetchall()
     total = rows[0]["search_total"]
     items = [{key: value for key, value in row.items() if key != "search_total"}
              for row in rows if row["listing_id"] is not None]
     for item in items:
+        matches = item.pop("preference_matches")
+        if preferences:
+            item["preference_outcomes"] = ["unknown" if match is None else "matched" if match else "unmatched"
+                                           for match in matches]
         item["cover_photo"] = with_url(item["cover_photo"])
     return jsonable_encoder({"items": items, "total": total, "limit": query.limit, "offset": query.offset},
                             custom_encoder={Decimal: str})

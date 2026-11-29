@@ -8,7 +8,7 @@ Let a signed-in buyer describe a property in their own words. Apply hard require
 
 Baseline is main at `66ce1c1`. Phase 5 supplies the typed Property search, tri-state access matching, canonical search URL, cards, and Back to Search behavior. Reuse the Phase 2 actor verification and the Agent API and receiver-scoped credentials already in main from Phase 7.
 
-- [ ] [11.1 · Published search and preferences](phase11.1.md). Extend the Property query and return grounded preference outcomes.
+- [x] [11.1 · Published search and preferences](phase11.1.md). Extend the Property query and return grounded preference outcomes.
 - [ ] [11.2 · Buyer Agent interpretation](phase11.2.md). Interpret a bounded query through a replaceable model adapter and execute it through Property.
 - [ ] [11.3 · Buyer Search UI and acceptance](phase11.3.md). Wire the signed-in entry point, carry structured criteria through navigation, and verify the stack.
 

@@ -44,6 +44,11 @@ def build_app(authentication: ActorAuthentication | None = None) -> FastAPI:
             raise HTTPException(503, "Service unavailable", headers=NO_STORE)
         return authentication.require(request, {"frontend"})
 
+    def require_search_actor(request: Request) -> Actor:
+        if authentication is None:
+            raise HTTPException(503, "Service unavailable", headers=NO_STORE)
+        return authentication.require(request, {"frontend", "agent"})
+
     @app.get("/internal/identity/me")
     def identity(
         actor: Annotated[Actor, Depends(require_frontend_actor)],
@@ -67,7 +72,7 @@ def build_app(authentication: ActorAuthentication | None = None) -> FastAPI:
         return {"listing_id": listing_id, "listing_revision_id": revision_id}
 
     app.include_router(listing_routes(require_frontend_actor))
-    app.include_router(published_routes(require_frontend_actor))
+    app.include_router(published_routes(require_frontend_actor, require_search_actor))
     return app
 
 
