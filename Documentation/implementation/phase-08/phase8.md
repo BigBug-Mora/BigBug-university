@@ -8,7 +8,7 @@ Phase 06 supplies verified, ordered photo attachments and scoped S3 reads. Phase
 
 - [x] [8.1 · Authorized revision evidence](phase8.1.md). Expose the minimum Property-owned context and verified media for a claimed inspection job.
 - [x] [8.2 · Inspector workflow and provider adapter](phase8.2.md). Implement bounded photo review, deterministic completeness checks, and typed, evidence-linked findings.
-- [ ] [8.3 · Durable acceptance and live model verification](phase8.3.md). Exercise inspection through the running stack with a mocked provider, then verify the configured live model with fictional inputs before enabling it.
+- [x] [8.3 · Durable acceptance and live model verification](phase8.3.md). Exercise inspection through the running stack with a mocked provider, then verify the configured live model with fictional inputs before enabling it.
 
 ## Ownership and handoff
 
@@ -26,9 +26,9 @@ Phase 06 supplies verified, ordered photo attachments and scoped S3 reads. Phase
 - Reuse the existing job, result, and run tables. Keep `POST /jobs` and `GET /jobs/{job_id}` as the public service contract. Add a versioned Inspector result inside `validated_output` so Phase 09 can identify compatible findings without interpreting Phase 07 fixture results. [Result contract](phase8.2.md#result-contract)
 - Keep findings advisory and tied to their original revision. Phase 10 owns the seller UI presentation. Publication and listing edits remain Property operations. [Job contracts](../../mvp/database/contracts.md#background-jobs-and-hosted-cutover)
 
-## Outstanding verification
+## Completion evidence
 
-Phase 8.3 passed local Compose acceptance and the live text and image checks. Record the GitHub Actions result for the Phase 8.3 changes before closing Phase 8 and enabling live inspection. [Phase 8.3 verification](phase8.3.md#local-and-ci-verification)
+Phase 8.3 passed local Compose acceptance, the live text and image checks, and GitHub Actions on [pull request #9](https://github.com/BigBug-Mora/BigBug-university/pull/9). Live inspection remains gated until its runtime configuration is deliberately enabled. Before deployment, verify the Agent runtime grants against the target database. [Phase 8.3 verification](phase8.3.md#local-and-ci-verification)
 
 ## Phase acceptance
 
