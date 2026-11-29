@@ -636,10 +636,14 @@ CREATE TABLE engagement.inquiries (
     buyer_conversation_id   uuid NOT NULL,
     chat_kind               varchar(20) NOT NULL DEFAULT 'buyer_property',
     confirmation_action_id  uuid NOT NULL,
+    offer_message_id        uuid, -- Added in 0007. Required by confirmation for new writes.
     original_question       text NOT NULL,
     confirmed_at            timestamptz NOT NULL DEFAULT now(),
 
     UNIQUE (buyer_conversation_id, confirmation_action_id),
+    CONSTRAINT inquiry_offer_once UNIQUE (buyer_conversation_id, offer_message_id),
+    CONSTRAINT inquiry_offer_in_original_chat FOREIGN KEY (buyer_conversation_id, offer_message_id)
+        REFERENCES engagement.messages(conversation_id, id),
     UNIQUE (id, group_id, buyer_conversation_id),
     FOREIGN KEY (listing_id, group_id)
         REFERENCES engagement.inquiry_groups(listing_id, id),

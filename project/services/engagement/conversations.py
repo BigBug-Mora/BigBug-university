@@ -11,6 +11,8 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from project.services.engagement.accounts import AccountStoreUnavailable
+from project.services.engagement.inquiries import inquiry_routes
+from project.shared.inquiries import InquiryProgress
 
 
 NO_STORE = {"Cache-Control": "no-store"}
@@ -82,6 +84,7 @@ class MessageOut(BaseModel):
     body: str | None = None
     reply_actions: dict | None = None
     disclosure_notice: DisclosureNoticeOut | None = None
+    inquiry: InquiryProgress | None = None
     created_at: datetime
 
 
@@ -181,6 +184,8 @@ class ConversationStore:
             body=row.get("body"),
             reply_actions=row.get("reply_actions"),
             disclosure_notice=notice,
+            inquiry=(InquiryProgress(inquiry_id=row["inquiry_id"], status=row["inquiry_status"])
+                     if row.get("inquiry_id") else None),
             created_at=row["created_at"],
         )
 
@@ -205,11 +210,14 @@ class ConversationStore:
                               m.disclosure_request_id, m.disclosure_decision_id,
                               dr.request_kind AS disclosure_request_kind,
                               dr.status AS disclosure_current_status,
-                              dd.outcome AS disclosure_decision_outcome
+                              dd.outcome AS disclosure_decision_outcome,
+                              i.id AS inquiry_id, g.status AS inquiry_status
                        FROM engagement.messages m
                        LEFT JOIN engagement.turns t ON t.id=m.turn_id
                        LEFT JOIN engagement.disclosure_requests dr ON dr.id=m.disclosure_request_id
                        LEFT JOIN engagement.disclosure_decisions dd ON dd.id=m.disclosure_decision_id
+                       LEFT JOIN engagement.inquiries i ON i.buyer_conversation_id=m.conversation_id AND i.offer_message_id=m.id
+                       LEFT JOIN engagement.inquiry_groups g ON g.id=i.group_id
                        WHERE m.conversation_id=%s
                        ORDER BY m.sequence_no ASC""",
                     (conversation_id,),
@@ -449,6 +457,7 @@ class ConversationStore:
 
 def conversation_routes(require_actor, store: ConversationStore) -> APIRouter:
     router = APIRouter(prefix="/conversations")
+    router.include_router(inquiry_routes(require_actor, store._connect))
 
     def run_store(action):
         try:

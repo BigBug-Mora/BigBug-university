@@ -13,6 +13,7 @@ from langsmith import tracing_context
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from project.shared.chat_evidence import BuyerFact, BuyerListingEvidence
+from project.shared.inquiries import ProposedFactDefinition, RESERVED_KEYS
 
 from .anthropic_messages import ToolReply
 from .db import transaction
@@ -21,13 +22,6 @@ from .executors import ExecutionFailure, RunMetrics
 
 MAX_HISTORY_TURNS = 12
 MAX_HISTORY_ITEM_CHARS = 600
-PRIVATE_OR_RESERVED_KEYS = frozenset({
-    "phone", "phone_number", "contact_number", "seller_phone", "written_address",
-    "exact_address", "address", "street_address", "map_pin", "gps", "gps_pin",
-    "coordinates", "latitude", "longitude", "exact_location", "location_pin",
-    "district", "town", "asking_price", "entered_price", "total_asking_price",
-    "currency", "price_basis", "price_area_unit", "property_type",
-})
 TOP_LEVEL_KEYS = frozenset({"district", "town", "asking_price"})
 REDACT_PATTERNS = (
     re.compile(r"Bearer\s+[A-Za-z0-9._~+/=-]+", re.IGNORECASE),
@@ -59,14 +53,6 @@ class ChatTurnRequest(BaseModel):
     message: Annotated[str, Field(min_length=1, max_length=1000)]
 
 
-class ProposedFactDefinition(BaseModel):
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    display_name: Annotated[str, Field(min_length=2, max_length=100)]
-    value_kind: Literal["number", "boolean", "text"]
-    canonical_unit: Annotated[str, Field(min_length=1, max_length=24)] | None = None
-    applicable_property_types: list[Literal["house", "apartment", "land"]] = Field(min_length=1, max_length=3)
-
-
 class ChatDecision(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     listing_id: UUID | None = None
@@ -90,6 +76,7 @@ Always return the listing_id from the payload.
 Choose one decision_kind:
 - "answer": cite only known fact keys from evidence (or "district", "town", "asking_price").
 - "offer_inquiry": when an ordinary property fact is unknown or disputed in evidence. Reuse an existing catalog key with key_status="existing" when one matches (such as covered_parking_spaces, bedroom_count, access_road_width). Only propose a new key with key_status="proposed" and proposed_definition when no existing key matches. Keep materially distinct questions separate. Never use this for phone numbers or exact addresses/GPS.
+- A dedicated field outside the inquiry catalog cannot be registered under a second name. Ask for clarification when the question cannot be mapped to a supported inquiry.
 - "request_phone": when the buyer asks for a phone number or to call the seller.
 - "request_exact_location": when the buyer asks for the exact street address, house number, or GPS/map pin. (For general town or district questions, use "answer" with "town" and/or "district".)
 - "clarify": when the question is too ambiguous to map to a specific fact or request."""
@@ -179,14 +166,14 @@ def _validate_and_render(evidence: BuyerListingEvidence, decision: ChatDecision)
     if decision.decision_kind == "offer_inquiry":
         if not decision.fact_key or not decision.key_status or not decision.question_summary:
             raise ValueError("Offer inquiry requires fact_key, key_status, and question_summary")
-        if decision.fact_key in PRIVATE_OR_RESERVED_KEYS:
+        if decision.fact_key in RESERVED_KEYS:
             raise ValueError("Private or reserved key cannot use ordinary inquiry flow")
         catalog_keys = {entry.fact_key for entry in evidence.catalog}
         if decision.key_status == "existing":
             if decision.proposed_definition is not None:
                 raise ValueError("Existing key must not carry a proposed definition")
             fact: BuyerFact | None = evidence.facts.get(decision.fact_key)
-            if fact is None or decision.fact_key not in catalog_keys and fact.storage_kind != "dedicated":
+            if fact is None or decision.fact_key not in catalog_keys:
                 raise ValueError("Existing offer key is not applicable to this listing")
             if fact.state == "known":
                 raise ValueError("Cannot offer missing-fact inquiry for an already known fact")

@@ -64,6 +64,8 @@ class BuyerChatTests(AgentCase):
         self.claim_state = "claimed"
         self.completed_replay = None
         self.engagement_posts = []
+        self.saved_offer = None
+        self.confirmation_results = []
         self.decide = Mock(return_value=ToolReply({
             "listing_id": str(self.listing),
             "decision_kind": "answer",
@@ -73,6 +75,15 @@ class BuyerChatTests(AgentCase):
 
         def serve(request):
             path = request.url.path
+            offer_path = f"/conversations/{self.conv_id}/inquiry-offers/{self.reply_msg_id}"
+            if path == offer_path:
+                self.calls.append(request)
+                if self.saved_offer is None or request.headers["authorization"] != "Bearer owner":
+                    return httpx.Response(404)
+                return httpx.Response(200, json=self.saved_offer)
+            if path == offer_path + "/confirm":
+                self.engagement_posts.append(("confirm", json.loads(request.content)))
+                return httpx.Response(200, json=self.confirmation_results.pop(0))
             if path == BUYER_EVIDENCE_PATH.format(listing_id=self.listing):
                 self.calls.append(request)
                 if self.evidence_status != 200:
@@ -157,6 +168,46 @@ class BuyerChatTests(AgentCase):
             "client_action_id": str(action_id or uuid4()),
             "message": message,
         }, headers=self.headers if headers is None else headers)
+
+    def test_confirm_saved_offer_rechecks_catalog_after_concurrent_registration(self):
+        path = f"/buyer/chats/{self.conv_id}/inquiry-offers/{self.reply_msg_id}/confirm"
+        request = {"action_id": str(uuid4())}
+        registered = "truck_turning_space"
+        offer_key = "turn_large_truck_behind_gate"
+        self.saved_offer = {"listing_id": str(self.listing), "offer": {
+            "action_kind": "offer_inquiry", "fact_key": offer_key, "key_status": "proposed",
+            "question_summary": "Can a large truck turn inside the gate?",
+            "proposed_definition": {"display_name": "Large truck turning space", "value_kind": "boolean",
+                                    "applicable_property_types": ["house"]},
+        }}
+        confirmation = {"outcome": "confirmed", "inquiry_id": str(uuid4()), "status": "pending"}
+        self.confirmation_results = [{"outcome": "catalog_changed"}, confirmation]
+
+        def resolve(_payload, evidence, _history, _question):
+            has_match = any(entry.fact_key == registered for entry in evidence.catalog)
+            if not has_match:
+                self.evidence["catalog"].append({"fact_key": registered, "display_name": "Truck turning space",
+                                                 "storage_kind": "versioned", "value_kind": "boolean"})
+            return ToolReply({"listing_id": str(self.listing), "decision_kind": "offer_inquiry",
+                              "key_status": "existing" if has_match else "proposed",
+                              "fact_key": registered if has_match else offer_key}, RunMetrics("fixture", 1, 1, 1))
+
+        self.decide.side_effect = resolve
+        response = self.client.post(path, json=request, headers=self.headers)
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json(), confirmation)
+        self.assertEqual(self.decide.call_count, 2)
+        first, second = [body for kind, body in self.engagement_posts if kind == "confirm"]
+        self.assertEqual(first["resolution"]["fact_key"], offer_key)
+        self.assertEqual(second["resolution"]["fact_key"], registered)
+        self.assertIn(registered, second["resolution"]["catalog_keys"])
+        self.assertEqual(first["action_id"], second["action_id"])
+
+        self.saved_offer["inquiry"] = {"inquiry_id": confirmation["inquiry_id"], "status": "pending"}
+        self.confirmation_results = [confirmation]
+        self.assertEqual(self.client.post(path, json=request, headers=self.headers).json(), confirmation)
+        self.assertEqual(self.decide.call_count, 2)
+        self.assertIsNone(self.engagement_posts[-1][1]["resolution"])
 
     def test_open_chat_and_followup_uses_fresh_evidence_and_redacts_secrets(self):
         opened = self.client.post("/buyer/chats", json={"listing_id": str(self.listing)}, headers=self.headers)
