@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 from project.services.property.actor import NO_STORE, Actor, ActorAuthentication
 from project.services.property.engagement import EngagementResolver
 from project.services.property.inspection import inspection_routes
+from project.services.property.showcase_jobs import showcase_job_routes
 from project.services.property.routes import listing_routes, published_routes
 from project.services.property.database import owned_listing, transaction
 from project.shared.cognito import CognitoVerifier
@@ -27,7 +28,8 @@ def build_app(authentication: ActorAuthentication | None = None) -> FastAPI:
     async def draft_cache_policy(request: Request, call_next):
         response = await call_next(request)
         if (request.url.path.split("/", 2)[1:2] in (["listings"], ["published-listings"])
-                or request.url.path.endswith("/inspection-context")):
+                or request.url.path.endswith(("/inspection-context", "/showcase-context"))
+                or "/showcase-results/" in request.url.path):
             response.headers.update(NO_STORE)
         return response
 
@@ -55,22 +57,27 @@ def build_app(authentication: ActorAuthentication | None = None) -> FastAPI:
         return AccountIdentity(account_id=actor.account_id)
 
     @app.get("/internal/listings/{listing_id}/revisions/{revision_id}")
-    def agent_revision(listing_id: UUID, revision_id: UUID, request: Request, response: Response):
+    def agent_revision(listing_id: UUID, revision_id: UUID, request: Request, response: Response,
+                       include_showcase: bool = False):
         if authentication is None:
             raise HTTPException(503, "Service unavailable", headers=NO_STORE)
         actor = authentication.require(request, {"agent"})
         with transaction() as db:
-            owned_listing(db, listing_id, actor.account_id)
+            listing = owned_listing(db, listing_id, actor.account_id)
             row = db.execute("SELECT id FROM property.listing_revisions WHERE listing_id=%s AND id=%s",
                              (listing_id, revision_id)).fetchone()
             if not row:
                 raise HTTPException(404, "Revision unavailable", headers=NO_STORE)
         response.headers.update(NO_STORE)
-        return {"listing_id": listing_id, "listing_revision_id": revision_id}
+        result = {"listing_id": listing_id, "listing_revision_id": revision_id}
+        if include_showcase:
+            result["expected_showcase_id"] = listing["current_showcase_id"]
+        return result
 
     app.include_router(listing_routes(require_frontend_actor))
     app.include_router(published_routes(require_frontend_actor))
     app.include_router(inspection_routes(authentication))
+    app.include_router(showcase_job_routes(authentication))
     return app
 
 
@@ -92,6 +99,10 @@ def create_app() -> FastAPI:
         if worker_token == engagement_token:
             raise ValueError("Configure a distinct credential for inspection reads.")
         callers["inspection-worker"] = worker_token
+    if showcase_token := os.getenv("ESTATEFLOW_SHOWCASE_WORKER_TO_PROPERTY_TOKEN"):
+        if showcase_token == engagement_token:
+            raise ValueError("Configure a distinct credential for showcase jobs.")
+        callers["showcase-worker"] = showcase_token
     return build_app(ActorAuthentication(
         CognitoVerifier(
             os.environ["ESTATEFLOW_COGNITO_ISSUER"],

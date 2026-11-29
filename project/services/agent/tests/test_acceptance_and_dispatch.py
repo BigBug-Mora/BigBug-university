@@ -11,6 +11,18 @@ from project.services.agent.tests.support import AgentCase
 
 
 class AcceptanceTests(AgentCase):
+    def test_showcase_pointer_is_server_resolved_and_immutable_on_retry(self):
+        pointer = uuid4()
+        self.expected_showcase_id = str(pointer)
+        command = self.command(job_kind="generate_showcase", input_snapshot={"expected_showcase_id": str(uuid4())})
+        job = self.submit(command)
+        self.expected_showcase_id = None
+        self.assertEqual(self.submit(command), job)
+        query = "SELECT expected_showcase_id FROM agent.jobs WHERE id=%s"
+        self.assertEqual(self.row(query, (job["id"],))["expected_showcase_id"], pointer)
+        other = self.submit(self.command(job_kind="generate_showcase"))
+        self.assertIsNone(self.row(query, (other["id"],))["expected_showcase_id"])
+
     def test_transaction_rolls_back_both_job_and_dispatch_on_failure(self):
         command = self.command()
         with patch("project.services.agent.jobs.status", side_effect=HTTPException(503, "unavailable")):

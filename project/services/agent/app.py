@@ -40,9 +40,9 @@ def build_app(settings, authentication, services):
 
     @app.post("/jobs", status_code=202)
     def submit(command: SubmitJob, actor=Depends(require)):
-        services.require_revision(actor, command)
+        expected = services.require_revision(actor, command)
         with transaction(settings) as db:
-            return jobs.accept(db, settings, actor.account_id, command)
+            return jobs.accept(db, settings, actor.account_id, command, expected_showcase_id=expected)
 
     @app.get("/jobs/{job_id}")
     def get(job_id: UUID, actor=Depends(require)):

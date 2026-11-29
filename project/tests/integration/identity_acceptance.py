@@ -32,6 +32,7 @@ TEST_SETTINGS = {
     "ESTATEFLOW_FRONTEND_TO_AGENT_TOKEN": "estateflow-fixture-frontend-to-agent-token",
     "ESTATEFLOW_AGENT_TO_PROPERTY_TOKEN": "estateflow-fixture-agent-to-property-token",
     "ESTATEFLOW_WORKER_TO_PROPERTY_TOKEN": "estateflow-fixture-worker-to-property-token",
+    "ESTATEFLOW_SHOWCASE_WORKER_TO_PROPERTY_TOKEN": "estateflow-fixture-showcase-worker-to-property-token",
     "ESTATEFLOW_AGENT_TO_ENGAGEMENT_TOKEN": "estateflow-fixture-agent-to-engagement-token",
     "ESTATEFLOW_ENGAGEMENT_BASE_URL": "http://engagement-service:8000",
     "ESTATEFLOW_ENGAGEMENT_DATABASE_URL": f"{RUNTIME}@db:5432/estateflow_test",

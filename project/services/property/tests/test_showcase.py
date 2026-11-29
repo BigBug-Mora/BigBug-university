@@ -1,9 +1,15 @@
 import os
 from concurrent.futures import ThreadPoolExecutor
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from uuid import UUID, uuid4
 
 import psycopg
+from fastapi.testclient import TestClient
+
+from project.services.property.actor import ActorAuthentication
+from project.services.property.app import build_app
+from project.shared.service_auth import SERVICE_TOKEN_HEADER, ServiceAuthenticator
+from project.shared.showcase_context import SHOWCASE_ACCOUNT_HEADER, SHOWCASE_CONTEXT_PATH, SHOWCASE_RESULT_PATH
 
 from test_drafts import StoreCase
 from test_private_details import keys
@@ -48,6 +54,101 @@ class ShowcaseCase(StoreCase):
 
 
 class ShowcaseTests(ShowcaseCase):
+    def test_generated_showcase_evidence_atomic_delivery_and_replay(self):
+        fields, first, path = self.ready(
+            land_area_approximate=True,
+            access_road_width={"number_value": "15", "unit": "ft", "qualifier": "draft-only note"},
+        )
+        listing = first["listing_id"]
+        _, authored = self.author(first)
+        lookup = f"/internal/listings/{listing}/revisions/{first['revision']['id']}"
+        pointer = self.client.get(lookup, headers=self.owner, params={"include_showcase": True})
+        self.assertEqual(pointer.json()["expected_showcase_id"], authored["id"])
+        published = self.publish(first, authored)
+        self.assertEqual(published.status_code, 200, published.text)
+        published_url = "/published-listings/" + listing
+        public = self.client.get(published_url, headers=self.other).json()
+
+        storage = Mock()
+        storage.read.return_value = "https://fixture.invalid/versioned-photo"
+        storage.upload.return_value = {"upload_url": "https://fixture.invalid/upload"}
+        storage.inspect.return_value = (
+            {"ContentType": "image/png", "ContentLength": 32, "VersionId": "v1"},
+            b"\x89PNG\r\n\x1a\n",
+        )
+        for module in ("photos", "media", "showcase_jobs"):
+            self.enterContext(patch(f"project.services.property.{module}.get_storage", return_value=storage))
+        upload = self.client.post(path + "/photos/uploads", headers=self.owner, json={
+            "upload_action_id": str(uuid4()), "filename": "entrance.png",
+            "content_type": "image/png", "size_bytes": 32,
+        })
+        self.assertEqual(upload.status_code, 200, upload.text)
+        photo = upload.json()["photo"]["id"]
+        verified = self.client.post(f"{path}/photos/{photo}/verify", headers=self.owner)
+        self.assertEqual(verified.status_code, 200, verified.text)
+        second = self.edit(path, first, fields["draft"] | {"photo_ids": [photo]})
+        revision = second["revision"]["id"]
+
+        auth = ActorAuthentication(Mock(), ServiceAuthenticator({
+            "showcase-worker": "showcase", "inspection-worker": "inspection", "agent": "agent",
+        }), Mock())
+        worker = self.enterContext(TestClient(build_app(auth)))
+        headers = {SERVICE_TOKEN_HEADER: "showcase", SHOWCASE_ACCOUNT_HEADER: self.owner["x-fixture-actor"]}
+        other = headers | {SHOWCASE_ACCOUNT_HEADER: self.other["x-fixture-actor"]}
+        inspection = headers | {SERVICE_TOKEN_HEADER: "inspection"}
+        context_path = SHOWCASE_CONTEXT_PATH.format(listing_id=listing, revision_id=revision)
+        response = worker.get(context_path, headers=headers)
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.headers["cache-control"], "no-store")
+        evidence = response.json()
+        self.assertNotIn("access_road_width", evidence["facts"])
+        self.assertNotIn("draft-only note", response.text)
+        self.assertNotIn("+15550101111", response.text)
+        self.assertTrue(evidence["facts"]["land_area"]["approximate"])
+        self.assertEqual([item["photo_id"] for item in evidence["photos"]], [photo])
+        self.assertTrue(storage.read.call_args.kwargs["internal"])
+        self.assertEqual(worker.get(context_path, headers=other).status_code, 404)
+        self.assertEqual(worker.get(context_path, headers=inspection).status_code, 403)
+
+        job = uuid4()
+        body = {"headline": "Entrance and grounds", "description": "A house with land.",
+                "highlights": ["Includes land"], "gallery_photos": [{"photo_id": photo}],
+                "featured_photos": [{"photo_id": photo, "title": "Entrance", "body": "Entrance photo."}]}
+
+        def deliver(job_id, *, source=revision, parent=authored["id"], payload=body, caller=headers):
+            url = SHOWCASE_RESULT_PATH.format(listing_id=listing, revision_id=source, job_id=job_id)
+            return worker.post(url, headers=caller, params={"expected_showcase_id": parent}, json=payload)
+
+        self.assertEqual(deliver(job, caller=other).status_code, 404)
+        self.assertEqual(deliver(job, caller=inspection).status_code, 403)
+        bad = body | {"gallery_photos": [{"photo_id": photo}, {"photo_id": str(uuid4())}]}
+        self.assertEqual(deliver(job, payload=bad).status_code, 422)
+        self.assertIsNone(self.db.execute("SELECT 1 FROM property.showcase_revisions WHERE source_job_id=%s",
+                                          (job,)).fetchone())
+        self.assertEqual(deliver(uuid4(), source=first["revision"]["id"]).json()["status"], "superseded")
+        result = deliver(job)
+        self.assertEqual(result.status_code, 200, result.text)
+        saved = result.json()["showcase_id"]
+        self.assertEqual(result.json()["status"], "saved")
+        preview = self.client.get(path + "/showcase", headers=self.owner).json()
+        self.assertEqual([item["photo_id"] for item in preview["gallery_photos"]], [photo])
+        self.assertEqual([item["photo_id"] for item in preview["featured_photos"]], [photo])
+        prior = worker.get(context_path, headers=headers, params={"expected_showcase_id": saved}).json()
+        self.assertEqual(prior["prior_gallery_order"], [photo])
+        _, edited = self.author(second, saved)
+        self.assertEqual(deliver(uuid4(), parent=saved).json()["status"], "superseded")
+        self.assertEqual(deliver(job).json(), result.json())
+        self.assertEqual(self.client.get(path + "/showcase", headers=self.owner).json()["showcase"]["id"], edited["id"])
+        self.assertEqual(self.db.execute("SELECT count(*) FROM property.showcase_revisions WHERE source_job_id=%s",
+                                         (job,)).fetchone()[0], 1)
+        self.assertEqual(self.client.get(published_url, headers=self.other).json(), public)
+        approved = self.edit(path, second, fields["draft"] | {"access_road_width_approved_for_public": True})
+        approved_path = SHOWCASE_CONTEXT_PATH.format(listing_id=listing, revision_id=approved["revision"]["id"])
+        response = worker.get(approved_path, headers=headers)
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["facts"]["access_road_width"]["unit"], "ft")
+        self.assertNotIn("draft-only note", response.text)
+
     def test_author_preview_replay_ownership_and_validation(self):
         command, first, path = self.ready()
         action, authored = self.author(first)

@@ -21,14 +21,15 @@ def status(db, job, actor):
                            "error_message": "The job could not complete. Retry or review its inputs." if result["failure_code"] else None}
 
 
-def accept(db, settings, actor, command):
+def accept(db, settings, actor, command, *, expected_showcase_id=None):
     inserted = one(db, """INSERT INTO agent.jobs
         (id,job_kind,listing_id,input_revision_id,requested_by_account_id,request_action_id,
-         request_fingerprint,execution_scope,input_snapshot)
-        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
+         request_fingerprint,execution_scope,input_snapshot,expected_showcase_id)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
         ON CONFLICT (requested_by_account_id,request_action_id) DO NOTHING RETURNING id""",
         (uuid4(), command.job_kind, command.listing_id, command.listing_revision_id, actor,
-         command.request_action_id, command.fingerprint, settings.execution_scope, Jsonb(command.input_snapshot)))
+         command.request_action_id, command.fingerprint, settings.execution_scope, Jsonb(command.input_snapshot),
+         expected_showcase_id))
     if inserted:
         job = inserted["id"]
         db.exec_driver_sql("INSERT INTO agent.dispatches (id,job_id,dispatch_no) VALUES (%s,%s,1)", (uuid4(), job))

@@ -31,9 +31,9 @@ FIELDS_BY_TYPE = {
 }
 
 
-def standard_facts(revision):
+def standard_facts(revision, *, additional_fields=()):
     result = {}
-    for field in COMMON_FIELDS + FIELDS_BY_TYPE[revision["property_type"]]:
+    for field in COMMON_FIELDS + FIELDS_BY_TYPE[revision["property_type"]] + additional_fields:
         value = revision[field]
         if value is None:
             result[field] = InspectionFact(state="unknown")

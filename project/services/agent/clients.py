@@ -47,11 +47,23 @@ class Services:
             raise HTTPException(503, "Service unavailable") from None
 
     def require_revision(self, actor, command):
+        showcase = command.job_kind == "generate_showcase"
+        path = f"/internal/listings/{command.listing_id}/revisions/{command.listing_revision_id}"
+        if showcase:
+            path += "?include_showcase=true"
         result = self.call(self.property,
-                           f"/internal/listings/{command.listing_id}/revisions/{command.listing_revision_id}",
+                           path,
                            actor.authorization, self.property_token)
+        if not isinstance(result, dict) or (showcase and "expected_showcase_id" not in result):
+            raise HTTPException(503, "Service unavailable")
+        try:
+            pointer = result.pop("expected_showcase_id") if showcase else None
+            expected = UUID(pointer) if pointer is not None else None
+        except (ValueError, AttributeError, TypeError):
+            raise HTTPException(503, "Service unavailable") from None
         if result != {"listing_id": str(command.listing_id), "listing_revision_id": str(command.listing_revision_id)}:
             raise HTTPException(503, "Service unavailable")
+        return expected
 
 
 class Authentication:

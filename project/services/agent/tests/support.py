@@ -27,6 +27,7 @@ class AgentCase(unittest.TestCase):
         self.headers = {"Authorization": "Bearer owner", "X-EstateFlow-Service-Token": "fixture-frontend-agent"}
         self.other_headers = self.headers | {"Authorization": "Bearer other"}
         self.calls = []
+        self.expected_showcase_id = None
 
         def serve(request):
             self.calls.append(request)
@@ -37,7 +38,10 @@ class AgentCase(unittest.TestCase):
             path = f"/internal/listings/{self.listing}/revisions/{self.revision}"
             if request.url.path != path or request.headers["Authorization"] != "Bearer owner":
                 return httpx.Response(404)
-            return httpx.Response(200, json={"listing_id": str(self.listing), "listing_revision_id": str(self.revision)})
+            result = {"listing_id": str(self.listing), "listing_revision_id": str(self.revision)}
+            if request.url.params.get("include_showcase") == "true":
+                result["expected_showcase_id"] = self.expected_showcase_id
+            return httpx.Response(200, json=result)
 
         services = Services("http://engagement", "http://property", "fixture-agent-engagement", "fixture-agent-property", httpx.MockTransport(serve))
         authentication = Authentication(Verifier(), ServiceAuthenticator({"frontend": "fixture-frontend-agent"}), services)

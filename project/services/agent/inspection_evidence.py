@@ -59,11 +59,13 @@ def service_origin(value: str) -> httpx.URL:
 
 
 class InspectionReader:
+    evidence_kind = "inspection"
+
     def __init__(self, property_url: str, storage_url: str, token: str, *, transport=None):
         self.property_url = service_origin(property_url)
         self.storage_origin = origin(service_origin(storage_url))
         if not token or not token.isascii():
-            raise ValueError("Configure the inspection worker credential")
+            raise ValueError(f"Configure the {self.evidence_kind} worker credential")
         self._token = token
         self._transport = transport
 
@@ -90,28 +92,33 @@ class InspectionReader:
                                   context.property_type, context.facts, tuple(photos))
 
     async def _context(self, client, claim, checkpoint):
+        return await self._read_context(client, claim, checkpoint, INSPECTION_CONTEXT_PATH,
+                                        INSPECTION_ACCOUNT_HEADER, InspectionContext)
+
+    async def _read_context(self, client, claim, checkpoint, template, account_header, schema, *, params=None):
         listing_id = claim.job["listing_id"]
         revision_id = claim.job["input_revision_id"]
-        path = INSPECTION_CONTEXT_PATH.format(listing_id=listing_id, revision_id=revision_id)
+        path = template.format(listing_id=listing_id, revision_id=revision_id)
         headers = {SERVICE_TOKEN_HEADER: self._token,
-                   INSPECTION_ACCOUNT_HEADER: str(claim.job["requested_by_account_id"]),
+                   account_header: str(claim.job["requested_by_account_id"]),
                    "Accept-Encoding": "identity"}
         checkpoint()
         try:
             async with (asyncio.timeout(TRANSFER_SECONDS),
-                        client.stream("GET", self.property_url.copy_with(path=path), headers=headers) as response):
+                        client.stream("GET", self.property_url.copy_with(path=path), headers=headers,
+                                      params=params) as response):
                 if response.status_code in (408, 429) or response.status_code >= 500:
-                    raise TransientFailure("inspection_context_unavailable")
+                    raise TransientFailure(f"{self.evidence_kind}_context_unavailable")
                 if response.status_code != 200:
-                    raise PermanentFailure("inspection_context_denied")
-                context = InspectionContext.model_validate_json(await read_body(response, MAX_CONTEXT_BYTES, checkpoint))
+                    raise PermanentFailure(f"{self.evidence_kind}_context_denied")
+                context = schema.model_validate_json(await read_body(response, MAX_CONTEXT_BYTES, checkpoint))
         except (httpx.HTTPError, TimeoutError):
-            raise TransientFailure("inspection_context_unavailable") from None
+            raise TransientFailure(f"{self.evidence_kind}_context_unavailable") from None
         except (InvalidBody, ValidationError):
-            raise PermanentFailure("invalid_inspection_context") from None
+            raise PermanentFailure(f"invalid_{self.evidence_kind}_context") from None
         if (context.listing_id != listing_id or context.input_revision_id != revision_id
                 or len({photo.photo_id for photo in context.photos}) != len(context.photos)):
-            raise PermanentFailure("invalid_inspection_context")
+            raise PermanentFailure(f"invalid_{self.evidence_kind}_context")
         return context
 
     async def _photo(self, client, photo, checkpoint):
@@ -123,18 +130,18 @@ class InspectionReader:
             if origin(url) != self.storage_origin:
                 raise ValueError
         except (httpx.InvalidURL, ValueError):
-            raise PermanentFailure("invalid_inspection_photo_origin") from None
+            raise PermanentFailure(f"invalid_{self.evidence_kind}_photo_origin") from None
 
         try:
             async with (asyncio.timeout(TRANSFER_SECONDS),
                         client.stream("GET", url, headers={"Accept-Encoding": "identity"}) as response):
                 if response.status_code in (401, 403, 408, 429) or response.status_code >= 500:
-                    raise TransientFailure("inspection_photo_unavailable")
+                    raise TransientFailure(f"{self.evidence_kind}_photo_unavailable")
                 if response.status_code != 200 or response.headers.get("Content-Type") != photo.content_type:
                     return None
                 content = await read_body(response, photo.size_bytes, checkpoint)
                 return content if len(content) == photo.size_bytes else None
         except (httpx.HTTPError, TimeoutError):
-            raise TransientFailure("inspection_photo_unavailable") from None
+            raise TransientFailure(f"{self.evidence_kind}_photo_unavailable") from None
         except InvalidBody:
             return None
