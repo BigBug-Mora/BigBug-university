@@ -791,7 +791,8 @@ CREATE TABLE engagement.disclosure_grants (
 
 -- ============================================================
 -- 10. AGENT RUNS AND BACKGROUND JOBS
--- One logical job can have up to three execution attempts.
+-- One logical job can have up to three attempts before validation.
+-- A checkpointed showcase can resume delivery with a later attempt.
 -- Dispatcher publish attempts are counted separately.
 -- ============================================================
 
@@ -879,11 +880,11 @@ CREATE TABLE agent.dispatches (
 );
 
 -- An active claim is leased. Its token fences writes by an old worker.
--- Duplicate broker messages cannot allocate a fourth attempt.
+-- The Agent service enforces the generation budget under the job lock.
 CREATE TABLE agent.job_attempts (
     id                uuid PRIMARY KEY,
     job_id            uuid NOT NULL REFERENCES agent.jobs(id),
-    attempt_no        smallint NOT NULL CHECK (attempt_no BETWEEN 1 AND 3),
+    attempt_no        integer NOT NULL CHECK (attempt_no > 0),
     claim_token       uuid NOT NULL UNIQUE,
     worker_id         text NOT NULL,
     run_id            uuid UNIQUE,
@@ -943,7 +944,8 @@ CREATE TABLE agent.job_results (
 -- 4. Recovery: expire stale claims under the job lock. Reuse any saved
 --    result or reconcile an already-applied Property write before declaring
 --    failure. A transient failure can create another eligible dispatch.
---    A permanent failure or exhausted budget ends execution.
+--    Permanent validation failure or an exhausted generation budget ends execution.
+--    An uncertain delivery retries the checkpoint with capped backoff.
 --    A queued-job reconciler can redispatch a job that never reached a worker.
 --
 -- 5. Broker: publish persistent messages using the job ID; mark sent only

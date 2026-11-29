@@ -3,6 +3,7 @@ from uuid import uuid4
 from fastapi import HTTPException
 from psycopg.types.json import Jsonb
 from .db import one, rows
+from .showcase_inspection import select_inspection
 
 
 def status(db, job, actor):
@@ -13,23 +14,30 @@ def status(db, job, actor):
         raise HTTPException(404, "Job unavailable")
     attempts = rows(db, """SELECT id,attempt_no,status,claimed_at,heartbeat_at,lease_expires_at,
                            finished_at,failure_code FROM agent.job_attempts WHERE job_id=%s ORDER BY attempt_no""", (job,))
-    output = one(db, "SELECT validated_output,saved_property_showcase_id FROM agent.job_results WHERE job_id=%s", (job,))
+    output = None
+    if result["status"] == "succeeded":
+        output = one(db, "SELECT validated_output,saved_property_showcase_id FROM agent.job_results WHERE job_id=%s", (job,))
+    error = result["failure_code"]
+    message = {
+        "invalid_showcase_output": "The proposed showcase could not be verified against this listing. Try again.",
+        "showcase_delivery_unavailable": "The showcase is prepared. Delivery will retry automatically.",
+    }.get(error, "The job could not complete. Retry or review its inputs." if error else None)
     return dict(result) | {"attempt_count": len(attempts), "attempts": [dict(row) for row in attempts],
                            "validated_output": output["validated_output"] if output else None,
                            "saved_property_showcase_id": output["saved_property_showcase_id"] if output else None,
-                           "error_code": result["failure_code"],
-                           "error_message": "The job could not complete. Retry or review its inputs." if result["failure_code"] else None}
+                           "error_code": error, "error_message": message}
 
 
 def accept(db, settings, actor, command, *, expected_showcase_id=None):
+    inspection_id = select_inspection(db, settings, actor, command) if command.job_kind == "generate_showcase" else None
     inserted = one(db, """INSERT INTO agent.jobs
         (id,job_kind,listing_id,input_revision_id,requested_by_account_id,request_action_id,
-         request_fingerprint,execution_scope,input_snapshot,expected_showcase_id)
-        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+         request_fingerprint,execution_scope,input_snapshot,expected_showcase_id,source_inspection_job_id)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
         ON CONFLICT (requested_by_account_id,request_action_id) DO NOTHING RETURNING id""",
         (uuid4(), command.job_kind, command.listing_id, command.listing_revision_id, actor,
          command.request_action_id, command.fingerprint, settings.execution_scope, Jsonb(command.input_snapshot),
-         expected_showcase_id))
+         expected_showcase_id, inspection_id))
     if inserted:
         job = inserted["id"]
         db.exec_driver_sql("INSERT INTO agent.dispatches (id,job_id,dispatch_no) VALUES (%s,%s,1)", (uuid4(), job))

@@ -296,6 +296,99 @@ class JobsStackTest(unittest.TestCase):
         self.assertEqual((result["attempt_count"], result["validated_output"]["execution_scope"]), (1, scope))
         self.assertEqual(self.status(job)["validated_output"]["execution_scope"], "ci")
 
+    def test_showcase_generation_and_delivery_recovery(self):
+        scope = "ESTATEFLOW_EXECUTION_SCOPE=ci-showcase"
+        origin = "http://127.0.0.1:8005"
+        self.oneoff("estateflow-test-showcase-api", "agent-api", "-p", "127.0.0.1:8005:8000", "-e", scope)
+        self.oneoff("estateflow-test-showcase-dispatcher", "agent-dispatcher", "-e", scope)
+        self.oneoff("estateflow-test-showcase-worker", "agent-worker", "-e", scope,
+                    "-e", "ESTATEFLOW_AGENT_EXECUTOR=showcase", "-e", "ESTATEFLOW_AGENT_LEASE_TTL_SECONDS=4",
+                    "-e", "ESTATEFLOW_AGENT_HEARTBEAT_INTERVAL_SECONDS=1",
+                    command=("python", "/app/showcase_worker_fixture.py"))
+
+        def ready():
+            try:
+                return self.client.get(origin + "/health").status_code == 200
+            except httpx.HTTPError:
+                return False
+        self.wait(ready)
+
+        def create(town, with_photo=False):
+            fields = {"property_type": "house", "town": town, "land_area": "12.5", "land_area_unit": "perch",
+                      "land_area_approximate": True}
+            draft = self.checked(self.client.post(PROPERTY + "/listings", headers=self.property_headers,
+                json={"create_action_id": str(uuid4()), "draft": fields}))
+            path = PROPERTY + "/listings/" + draft["listing_id"]
+            if with_photo:
+                photo = self.upload(path, dark_entrance_png())
+                draft = self.save(path, draft, [photo], **{k: v for k, v in fields.items() if k != "property_type"})
+            return draft, path
+
+        def submit(draft, kind="generate_showcase"):
+            return self.checked(self.client.post(origin + "/jobs", headers=self.headers, json={
+                "request_action_id": str(uuid4()), "listing_id": draft["listing_id"],
+                "listing_revision_id": draft["revision"]["id"], "job_kind": kind,
+            }), 202)
+
+        earlier, path = create("Recovery town")
+        unrelated = submit(earlier, "inspect_listing")
+        self.completed(unrelated, origin)
+        draft = self.save(path, earlier, [], town="Recovery town", land_area="12.5",
+                          land_area_unit="perch", land_area_approximate=True)
+        job = submit(draft)
+        self.assertIsNone(self.row("SELECT source_inspection_job_id FROM agent.jobs WHERE id=%s",
+                                   (job["id"],))["source_inspection_job_id"])
+
+        def committed_showcase():
+            saved = self.checked(self.client.get(path + "/showcase", headers=self.property_headers))["showcase"]
+            return saved if saved and saved["source_job_id"] == job["id"] else None
+        original = self.wait(committed_showcase)
+        result = self.completed(job, origin)
+        self.assertEqual(result["saved_property_showcase_id"], original["id"])
+        self.assertEqual(result["attempt_count"], 4)
+        self.assertEqual(result["attempts"][0]["status"], "expired")
+        self.assertEqual(self.row("SELECT count(*) AS n FROM agent.runs WHERE job_id=%s AND model_id IS NOT NULL",
+                                  (job["id"],))["n"], 1)
+        output = result["validated_output"]
+        self.assertIn("access_road_width", output["missing_fields"])
+        self.assertIn("approximately 12.5 perch", output["draft"]["description"])
+        self.assertEqual(output["draft"]["gallery_photos"], [])
+
+        valid, matching_path = create("Matching inspection", with_photo=True)
+        inspector = submit(valid, "inspect_listing")
+        self.completed(inspector, origin)
+        linked = submit(valid)
+        linked_result = self.completed(linked, origin)["validated_output"]
+        self.assertEqual(str(self.row("SELECT source_inspection_job_id FROM agent.jobs WHERE id=%s",
+                                     (linked["id"],))["source_inspection_job_id"]), inspector["id"])
+        photo = valid["photos"][0]["photo_id"]
+        self.assertIn({"category": "photo_quality", "photo_ids": [photo]}, linked_result["photo_issues"])
+        self.assertEqual(linked_result["draft"]["gallery_photos"], [{"photo_id": photo}])
+        self.assertEqual(linked_result["draft"]["featured_photos"][0]["photo_id"], photo)
+        self.save(matching_path, valid, [photo], town="Newer draft")
+        obsolete = submit(valid)
+
+        def stale():
+            result = self.status(obsolete, origin)
+            return result if result["status"] in ("superseded", "failed", "succeeded") else None
+
+        self.assertEqual(self.wait(stale)["status"], "superseded")
+
+        for town in ("Invented claim", "Foreign media", "Duplicate features"):
+            with self.subTest(town=town):
+                draft, path = create(town, with_photo=town == "Duplicate features")
+                invalid = submit(draft)
+
+                def failed():
+                    result = self.status(invalid, origin)
+                    return result if result["status"] in ("superseded", "failed", "succeeded") else None
+
+                failure = self.wait(failed)
+                self.assertEqual(failure["status"], "failed", failure)
+                self.assertEqual(failure["error_code"], "invalid_showcase_output")
+                self.assertIsNone(failure["saved_property_showcase_id"])
+                self.assertIsNone(self.checked(self.client.get(path + "/showcase", headers=self.property_headers))["showcase"])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

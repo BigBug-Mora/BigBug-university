@@ -16,6 +16,7 @@ class RunMetrics:
 class ExecutionOutcome:
     output: dict
     metrics: RunMetrics | None = None
+    deliver_showcase: bool = False
 
 
 class ExecutionFailure(Exception):
@@ -71,3 +72,13 @@ def _inspect(settings, claim, checkpoint):
 
 
 register("inspection", "inspect_listing", _inspect)
+register("showcase", "inspect_listing", _inspect)
+
+
+def _showcase(settings, claim, checkpoint):
+    from .showcase_workflow import run
+    outcome = run(settings, claim, checkpoint)
+    return ExecutionOutcome(outcome.output, outcome.metrics, deliver_showcase=True)
+
+
+register("showcase", "generate_showcase", _showcase)
