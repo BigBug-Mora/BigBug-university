@@ -8,6 +8,7 @@ EstateFlow is a four-agent property marketplace MVP. Sellers prepare and publish
 | --- | --- |
 | [Original proposal](docs/Proposal.docx) | Competition proposal |
 | [Workflow](docs/Workflow.md) | Architecture, agent handoffs, approval points, and recovery |
+| [Manual judging walkthrough](docs/USER_WORKFLOWS.md) | Seller and buyer diagrams, local test steps, and expected results |
 | [Project details](docs/PROJECT_DETAILS.md) | Objectives, technical design, AI disclosures, verification, and benchmark status |
 | [Sample inputs and outputs](docs/samples/README.md) | Reproducible fictional inputs and recorded application excerpts |
 | [Implementation roadmap](Documentation/implementation/roadmap.md) | Milestones, phase plans, and acceptance evidence |
@@ -29,6 +30,8 @@ Pop-Location
 On macOS or Linux, use `python3.14` to create the environment, `.venv/bin/python` for the Python commands, `npm` and `npx` instead of the `.cmd` commands, and your shell's directory navigation commands. On Linux, run `npx playwright install --with-deps chromium` to install Chromium's system dependencies.
 
 ### Walk through the MVP
+
+Follow the [manual judging walkthrough](docs/USER_WORKFLOWS.md) to test the complete seller and buyer workflows. The quick check below starts with a published house.
 
 Start the disposable stack, load a fictional house, and open separate seller and buyer sessions. This path uses local identity and object-storage fixtures and deterministic agent responses. The website runs at [127.0.0.1:3000](http://127.0.0.1:3000). Stop any other EstateFlow instance using ports 3000, 8000, or 8002 before starting this stack.
 
