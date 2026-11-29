@@ -1,8 +1,8 @@
 """Allow additional delivery attempts once showcase output has been checkpointed."""
 from alembic import op
 
-revision = "0003"
-down_revision = "0002"
+revision = "0005_showcase_delivery"
+down_revision = "0004"
 branch_labels = None
 depends_on = None
 

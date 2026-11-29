@@ -8,6 +8,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from project.services.property.actor import NO_STORE, Actor, ActorAuthentication
+from project.services.property.buyer_evidence import buyer_evidence_routes
+from project.services.property.disclosures import disclosure_routes
 from project.services.property.engagement import EngagementResolver
 from project.services.property.inspection import inspection_routes, read_revision_facts
 from project.services.property.showcase_jobs import showcase_job_routes
@@ -33,7 +35,8 @@ def build_app(authentication: ActorAuthentication | None = None) -> FastAPI:
         if (request.url.path.split("/", 2)[1:2] in (["listings"], ["published-listings"])
                 or request.url.path.endswith(("/inspection-context", "/showcase-context", "/seller-preparation"))
                 or "/seller-preparation/proposals/" in request.url.path
-                or "/showcase-results/" in request.url.path):
+                or "/showcase-results/" in request.url.path
+                or request.url.path.startswith("/internal/")):
             response.headers.update(NO_STORE)
         return response
 
@@ -51,6 +54,11 @@ def build_app(authentication: ActorAuthentication | None = None) -> FastAPI:
         if authentication is None:
             raise HTTPException(503, "Service unavailable", headers=NO_STORE)
         return authentication.require(request, {"frontend"})
+
+    def require_search_actor(request: Request) -> Actor:
+        if authentication is None:
+            raise HTTPException(503, "Service unavailable", headers=NO_STORE)
+        return authentication.require(request, {"frontend", "agent"})
 
     @app.get("/internal/identity/me")
     def identity(
@@ -105,10 +113,12 @@ def build_app(authentication: ActorAuthentication | None = None) -> FastAPI:
                            price_area_unit=price["price_area_unit"])
 
     app.include_router(listing_routes(require_frontend_actor))
-    app.include_router(published_routes(require_frontend_actor))
+    app.include_router(published_routes(require_frontend_actor, require_search_actor))
     app.include_router(inspection_routes(authentication))
     app.include_router(showcase_job_routes(authentication))
     app.include_router(proposal_routes(authentication))
+    app.include_router(buyer_evidence_routes(authentication))
+    app.include_router(disclosure_routes(authentication))
     return app
 
 
@@ -126,6 +136,10 @@ def create_app() -> FastAPI:
     callers = {"frontend": frontend_token}
     if os.getenv("ESTATEFLOW_AGENT_TO_PROPERTY_TOKEN"):
         callers["agent"] = os.environ["ESTATEFLOW_AGENT_TO_PROPERTY_TOKEN"]
+    if engagement_caller_token := os.getenv("ESTATEFLOW_ENGAGEMENT_TO_PROPERTY_TOKEN"):
+        if engagement_caller_token in (frontend_token, engagement_token):
+            raise ValueError("Configure a distinct credential for Engagement disclosure reads.")
+        callers["engagement"] = engagement_caller_token
     if worker_token := os.getenv("ESTATEFLOW_WORKER_TO_PROPERTY_TOKEN"):
         if worker_token == engagement_token:
             raise ValueError("Configure a distinct credential for inspection reads.")

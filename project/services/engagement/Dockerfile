@@ -6,7 +6,8 @@ COPY shared/requirements-auth.txt project/shared/
 COPY services/engagement/requirements.txt project/services/engagement/
 RUN python -m pip install --no-cache-dir -r project/services/engagement/requirements.txt
 
-COPY shared/cognito.py shared/service_auth.py shared/inspection_context.py shared/seller_chat.py shared/seller_proposals.py project/shared/
+COPY shared/cognito.py shared/service_auth.py shared/inspection_context.py project/shared/
+COPY shared/seller_chat.py shared/seller_proposals.py project/shared/
 COPY services/engagement/*.py project/services/engagement/
 
 USER 10001:10001

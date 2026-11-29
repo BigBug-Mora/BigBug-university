@@ -8,6 +8,8 @@ Require a verified buyer account before running search. Carry the verified actor
 
 Turn natural-language input into structured requirements and preferences, then call the [Property service](../property-service/property-service.md) search operation. Use returned published listings and their available facts to explain matches, gaps, and unknowns. For example, a plot with unknown vehicle access should remain marked as needing confirmation when the buyer requires it. Return real listing IDs for the frontend to open. The frontend restores the previous query and results when the buyer returns from Property Chat.
 
+`POST /buyer/search` accepts the verified buyer's short search text. The model returns typed criteria or a clarification. Agent validates them and forwards the criteria to Property. The response pairs the canonical structured criteria with Property's published results and preference outcomes. The frontend uses those criteria to restore search and render the evidence on result cards. The buyer's prose stays out of the navigation URL and the Agent run record.
+
 ## Property Chat
 
 1. Resolve the conversation, buyer, and selected listing through [Engagement service](../engagement-service/engagement-service.md). Scope listing tools to that listing.

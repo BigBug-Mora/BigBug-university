@@ -10,6 +10,9 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from project.services.engagement.accounts import AccountStore, AccountStoreUnavailable, DisabledAccount
+from project.services.engagement.conversations import ConversationStore, conversation_routes
+from project.services.engagement.disclosures import DisclosureStore, disclosure_routes
+from project.services.engagement.property_client import PropertyClient
 from project.services.engagement.seller_chat import SellerChatStore
 from project.shared.cognito import CognitoVerifier, InvalidAccessToken, VerificationUnavailable
 from project.shared.service_auth import SERVICE_TOKEN_HEADER, ServiceAuthenticator
@@ -29,11 +32,32 @@ def build_app(
     verifier: CognitoVerifier,
     caller_auth: ServiceAuthenticator,
     resolver_callers: Collection[str],
+    conversations: ConversationStore | None = None,
+    disclosures: DisclosureStore | None = None,
+    *,
     seller_chat: SellerChatStore | None = None,
 ) -> FastAPI:
+    if isinstance(conversations, SellerChatStore):
+        seller_chat, conversations = conversations, None
     app = FastAPI(title="EstateFlow Engagement")
 
-    def require_account(request: Request, allowed_callers: Collection[str]) -> UUID:
+    @app.middleware("http")
+    async def no_store(request: Request, call_next):
+        response = await call_next(request)
+        response.headers.update(NO_STORE)
+        return response
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(request: Request, _error: RequestValidationError):
+        if "disclosures" in request.url.path:
+            detail = "Check the submitted disclosure parameters."
+        elif "/seller-chat" in request.url.path:
+            detail = "Check the requested parameters."
+        else:
+            detail = "Check the submitted conversation parameters."
+        return JSONResponse({"detail": detail}, status_code=422, headers=NO_STORE)
+
+    def require_actor(request: Request, allowed_callers: Collection[str]) -> UUID:
         credentials = request.headers.getlist(SERVICE_TOKEN_HEADER)
         caller = caller_auth.authenticate(credentials[0]) if len(credentials) == 1 else None
         if caller is None:
@@ -44,7 +68,7 @@ def build_app(
         authorization = request.headers.getlist("Authorization")
         try:
             identity = verifier.verify_bearer(authorization[0] if len(authorization) == 1 else None)
-            account_id = store.resolve(identity)
+            return store.resolve(identity)
         except InvalidAccessToken:
             raise HTTPException(401, "Unauthorized", headers=NO_STORE) from None
         except DisabledAccount:
@@ -52,26 +76,16 @@ def build_app(
         except (VerificationUnavailable, AccountStoreUnavailable):
             raise HTTPException(503, "Service unavailable", headers=NO_STORE) from None
 
-        return account_id
+    require_account = require_actor
 
     @app.post("/internal/accounts/resolve")
     def resolve_account(request: Request, response: Response) -> ResolvedAccount:
+        account_id = require_actor(request, resolver_callers)
         response.headers.update(NO_STORE)
-        return ResolvedAccount(account_id=require_account(request, resolver_callers))
+        return ResolvedAccount(account_id=account_id)
 
     if seller_chat is not None:
         base = "/internal/listings/{listing_id}/seller-chat"
-
-        @app.middleware("http")
-        async def chat_cache_policy(request, call_next):
-            response = await call_next(request)
-            if "/seller-chat" in request.url.path:
-                response.headers.update(NO_STORE)
-            return response
-
-        @app.exception_handler(RequestValidationError)
-        async def invalid_request(request, error):
-            return JSONResponse({"detail": "Check the requested parameters"}, status_code=422, headers=NO_STORE)
 
         def require_agent(request: Request):
             return require_account(request, {"agent"})
@@ -118,19 +132,29 @@ def build_app(
                               command: FinalizeProposal, account=Depends(require_agent)) -> Proposal:
             return seller_chat.finalize_proposal(account, listing_id, conversation_id, proposal_id, command)
 
+    if conversations is not None:
+        app.include_router(conversation_routes(require_actor, conversations))
+    if disclosures is not None:
+        app.include_router(disclosure_routes(require_actor, disclosures))
+
     return app
 
 
 def create_app() -> FastAPI:
-    database_url = os.environ["ESTATEFLOW_ENGAGEMENT_DATABASE_URL"]
+    db_url = os.environ["ESTATEFLOW_ENGAGEMENT_DATABASE_URL"]
     callers = {
         "frontend": os.environ["ESTATEFLOW_FRONTEND_TO_ENGAGEMENT_TOKEN"],
         "property": os.environ["ESTATEFLOW_PROPERTY_TO_ENGAGEMENT_TOKEN"],
     }
     if os.getenv("ESTATEFLOW_AGENT_TO_ENGAGEMENT_TOKEN"):
         callers["agent"] = os.environ["ESTATEFLOW_AGENT_TO_ENGAGEMENT_TOKEN"]
+    disclosures = None
+    property_origin = os.getenv("ESTATEFLOW_PROPERTY_BASE_URL")
+    property_token = os.getenv("ESTATEFLOW_ENGAGEMENT_TO_PROPERTY_TOKEN")
+    if property_origin and property_token:
+        disclosures = DisclosureStore(db_url, PropertyClient(property_origin, property_token))
     return build_app(
-        AccountStore(database_url),
+        AccountStore(db_url),
         CognitoVerifier(
             os.environ["ESTATEFLOW_COGNITO_ISSUER"],
             os.environ["ESTATEFLOW_COGNITO_CLIENT_ID"],
@@ -138,5 +162,7 @@ def create_app() -> FastAPI:
         ),
         ServiceAuthenticator(callers),
         frozenset(callers),
-        SellerChatStore(database_url),
+        ConversationStore(db_url),
+        disclosures,
+        seller_chat=SellerChatStore(db_url),
     )

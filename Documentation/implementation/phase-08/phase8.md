@@ -26,9 +26,9 @@ Phase 06 supplies verified, ordered photo attachments and scoped S3 reads. Phase
 - Reuse the existing job, result, and run tables. Keep `POST /jobs` and `GET /jobs/{job_id}` as the public service contract. Add a versioned Inspector result inside `validated_output` so Phase 09 can identify compatible findings without interpreting Phase 07 fixture results. [Result contract](phase8.2.md#result-contract)
 - Keep findings advisory and tied to their original revision. Phase 10 owns the seller UI presentation. Publication and listing edits remain Property operations. [Job contracts](../../mvp/database/contracts.md#background-jobs-and-hosted-cutover)
 
-## Completion evidence
+## Verification
 
-Phase 8.3 passed local Compose acceptance, the live text and image checks, and GitHub Actions on [pull request #9](https://github.com/BigBug-Mora/BigBug-university/pull/9). Live inspection remains gated until its runtime configuration is deliberately enabled. Before deployment, verify the Agent runtime grants against the target database. [Phase 8.3 verification](phase8.3.md#local-and-ci-verification)
+Phase 8.3 passed local Compose acceptance, the live text and image checks, and GitHub Actions `EstateFlow CI` on [pull request #9](https://github.com/BigBug-Mora/BigBug-university/pull/9) and `main` ([run 46234025877](https://github.com/BigBug-Mora/BigBug-university/actions/runs/46234025877)). Live inspection remains gated until its runtime configuration is deliberately enabled. Before deployment, verify the Agent runtime grants against the target database. [Phase 8.3 verification](phase8.3.md#local-and-ci-verification)
 
 ## Phase acceptance
 

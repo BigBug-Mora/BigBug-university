@@ -34,6 +34,8 @@ TEST_SETTINGS = {
     "ESTATEFLOW_WORKER_TO_PROPERTY_TOKEN": "estateflow-fixture-worker-to-property-token",
     "ESTATEFLOW_SHOWCASE_WORKER_TO_PROPERTY_TOKEN": "estateflow-fixture-showcase-worker-to-property-token",
     "ESTATEFLOW_AGENT_TO_ENGAGEMENT_TOKEN": "estateflow-fixture-agent-to-engagement-token",
+    "ESTATEFLOW_ENGAGEMENT_TO_PROPERTY_TOKEN": "estateflow-fixture-engagement-to-property-token",
+    "ESTATEFLOW_PROPERTY_BASE_URL": "http://property-service:8000",
     "ESTATEFLOW_ENGAGEMENT_BASE_URL": "http://engagement-service:8000",
     "ESTATEFLOW_ENGAGEMENT_DATABASE_URL": f"{RUNTIME}@db:5432/estateflow_test",
     "ESTATEFLOW_TEST_ENGAGEMENT_DATABASE_URL": f"{RUNTIME}@127.0.0.1:55432/estateflow_test",
@@ -106,6 +108,10 @@ def main():
         run("docker", "build", "-f", "project/services/agent/Dockerfile", "-t", "estateflow-agent-test", "project", timeout=600)
         run(*COMPOSE, "up", "--build", "-d", "--wait", timeout=600)
         wait_for_frontend()
+        # Verify Phase 12 Buyer Chat works with RabbitMQ and job workers stopped.
+        run(*COMPOSE, "stop", "--timeout", "5", "rabbitmq", "agent-dispatcher", "agent-worker", timeout=30)
+        run(*npm, "exec", "--", "playwright", "test", "tests/buyer-chat-stack.spec.ts", cwd=FRONTEND, timeout=240)
+        run(*COMPOSE, "up", "-d", "--wait", "rabbitmq", "agent-dispatcher", "agent-worker", timeout=120)
         run(python, "-W", "error::ResourceWarning", "-m", "project.tests.integration.jobs_acceptance", timeout=240)
         run(*npm, "run", "test:e2e", cwd=FRONTEND, timeout=240)
     except Exception:

@@ -2,7 +2,7 @@
 export const searchKeys = [
   "property_type", "district", "town", "currency", "min_price", "max_price",
   "min_bedrooms", "min_bathrooms", "min_land_area", "land_area_unit",
-  "min_floor_area", "floor_area_unit", "vehicle_access", "limit", "offset",
+  "min_floor_area", "floor_area_unit", "vehicle_access", "limit", "offset", "preferences",
 ] as const;
 export type SearchFilters = Partial<Record<typeof searchKeys[number], string>>;
 const allowed = new Set<string>(searchKeys);
@@ -13,7 +13,8 @@ export function validatedSearchQuery(value: unknown): string | undefined {
   const params = new URLSearchParams(value);
   const seen = new Set<string>();
   for (const [key, text] of params) {
-    if (!allowed.has(key) || seen.has(key) || text.length > 160 || /[\u0000-\u001f\u007f]/.test(text)) return;
+    if (!allowed.has(key) || seen.has(key) || text.length > (key === "preferences" ? 1536 : 160)
+      || /[\u0000-\u001f\u007f]/.test(text)) return;
     seen.add(key);
   }
   return params.toString();
@@ -30,19 +31,38 @@ export function listingSearchHref(listingId: string, query: unknown = "") {
   return `/buyer/listings/${listingId}` + (checked ? "?search=" + encodeURIComponent(checked) : "");
 }
 
+export function listingChatHref(listingId: string, query: unknown = "") {
+  if (!uuid.test(listingId)) return "/buyer/search";
+  const checked = validatedSearchQuery(query);
+  return `/buyer/listings/${listingId}/chat` + (checked ? "?search=" + encodeURIComponent(checked) : "");
+}
+
+export function listingDisclosureHref(listingId: string, requestId: string, query: unknown = "") {
+  if (!uuid.test(listingId) || !uuid.test(requestId)) return "/buyer/search";
+  const checked = validatedSearchQuery(query);
+  return `/buyer/listings/${listingId}/disclosures/${requestId}` + (checked ? "?search=" + encodeURIComponent(checked) : "");
+}
+
 export function buyerReturnPath(path: string): string | undefined {
   if (path === "/buyer/search") return path;
   if (path.startsWith("/buyer/search?")) {
     const checked = validatedSearchQuery(path.slice("/buyer/search?".length));
     return checked === undefined ? undefined : searchHref(checked);
   }
-  const match = /^\/buyer\/listings\/([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})(?:\?(.*))?$/i.exec(path);
+  const match = /^\/buyer\/listings\/([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})(?:(\/chat)|\/disclosures\/([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}))?(?:\?(.*))?$/i.exec(path);
   if (!match) return;
-  if (match[2] === undefined) return listingSearchHref(match[1]);
-  const params = new URLSearchParams(match[2]);
-  if (Array.from(params.keys()).some((key) => key !== "search") || params.getAll("search").length !== 1) return;
-  const checked = validatedSearchQuery(params.get("search"));
-  return checked === undefined ? undefined : listingSearchHref(match[1], checked);
+  const queryString = match[4];
+  let checkedQuery = "";
+  if (queryString !== undefined) {
+    const params = new URLSearchParams(queryString);
+    if (Array.from(params.keys()).some((key) => key !== "search") || params.getAll("search").length !== 1) return;
+    const checked = validatedSearchQuery(params.get("search"));
+    if (checked === undefined) return;
+    checkedQuery = checked;
+  }
+  if (match[2] === "/chat") return listingChatHref(match[1], checkedQuery);
+  if (match[3]) return listingDisclosureHref(match[1], match[3], checkedQuery);
+  return listingSearchHref(match[1], checkedQuery);
 }
 
 export function searchState(raw: Record<string, string | string[] | undefined>) {

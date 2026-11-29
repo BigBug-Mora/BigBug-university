@@ -194,7 +194,7 @@ class SellerChatTests(SellerChatFixture):
                 self.assertEqual(running.status_code, 202, running.text)
                 self.assertNotIn("claim_token", running.json())
                 self.assertEqual(self.post_turn(conversation).status_code, 409)
-                self.admin.execute("UPDATE engagement.turns SET lease_until=clock_timestamp()-interval '1 second' "
+                self.admin.execute("UPDATE engagement.turns SET claim_expires_at=clock_timestamp()-interval '1 second' "
                                    "WHERE id=%s", (running.json()["turn_id"],))
                 self.block = False
                 recovered = self.post_turn(conversation, action=action)
@@ -221,7 +221,7 @@ class SellerChatTests(SellerChatFixture):
         })
         self.assertEqual(response.status_code, 200, response.text)
         claim = response.json()
-        self.admin.execute("UPDATE engagement.turns SET lease_until=clock_timestamp()-interval '1 second' "
+        self.admin.execute("UPDATE engagement.turns SET claim_expires_at=clock_timestamp()-interval '1 second' "
                            "WHERE id=%s", (claim["turn_id"],))
         self.assertEqual(self.post_turn(conversation, "There are two bedrooms.").status_code, 200)
         self.assertEqual(self.post_turn(conversation, action=action).status_code, 409)

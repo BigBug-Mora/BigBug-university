@@ -14,6 +14,7 @@ services:
       ESTATEFLOW_AGENT_BROKER_URL: amqp://estateflow_fixture:disposable-amqp@rabbitmq:5672//
       ESTATEFLOW_AGENT_EXECUTOR: deterministic
       ESTATEFLOW_AGENT_DISPATCHER_POLL_SECONDS: "0.2"
+      ESTATEFLOW_TEST_SEARCH_PROVIDER: "1"
   agent-dispatcher:
     <<: *agent-test-runtime
   agent-worker:

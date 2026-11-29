@@ -68,9 +68,14 @@ export function propertySettings() {
   return { origin: origin("ESTATEFLOW_PROPERTY_BASE_URL"), serviceToken };
 }
 
+export function buyerSearchEnabled() {
+  return Boolean(process.env.ESTATEFLOW_AGENT_BASE_URL?.trim() && process.env.ESTATEFLOW_FRONTEND_TO_AGENT_TOKEN?.trim());
+}
+
 export function agentSettings() {
-  return {
-    origin: origin("ESTATEFLOW_AGENT_BASE_URL"),
-    serviceToken: required("ESTATEFLOW_FRONTEND_TO_AGENT_TOKEN"),
-  };
+  const serviceToken = required("ESTATEFLOW_FRONTEND_TO_AGENT_TOKEN");
+  if ([process.env.ESTATEFLOW_FRONTEND_TO_PROPERTY_TOKEN, process.env.ESTATEFLOW_FRONTEND_TO_ENGAGEMENT_TOKEN].includes(serviceToken)) {
+    throw new Error("Use distinct Frontend service credentials.");
+  }
+  return { origin: origin("ESTATEFLOW_AGENT_BASE_URL"), serviceToken };
 }

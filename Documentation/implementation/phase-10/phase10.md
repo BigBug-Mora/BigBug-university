@@ -17,7 +17,7 @@ Let a signed-in owner describe a house, apartment or plot, review typed proposal
 
 ## Shared database follow-up on main
 
-- [ ] After Phase 10 is finished and its changes are on `main`, use the migration-owner connection to apply Alembic through the merged head on shared RDS. Include migration `0003` for showcase delivery and any Phase 10 migrations in that head. Reapply `infra/aws/grant-agent-runtime.sql` for saved showcase IDs and `infra/aws/grant-engagement-runtime.sql` for seller turns. Check the target database with `python -m alembic -c project/alembic.ini current --check-heads` and verify the merged runtime grants before enabling the shared workflows. [Database and runtime setup](../../../infra/runbooks/background-jobs-cutover.md#database-and-runtime-setup)
+- [ ] After Phase 10 is finished and its changes are on `main`, use the migration-owner connection to apply Alembic through the merged head on shared RDS. The linear chain includes `0003_chat_turns_and_actions`, `0004_disclosure_chat_links`, `0005_showcase_delivery`, and `0006_seller_proposals`. Reapply `infra/aws/grant-agent-runtime.sql` for saved showcase IDs and `infra/aws/grant-engagement-runtime.sql` for seller turns. Check the target database with `python -m alembic -c project/alembic.ini current --check-heads` and verify the merged runtime grants before enabling the shared workflows. [Database and runtime setup](../../../infra/runbooks/background-jobs-cutover.md#database-and-runtime-setup)
 
 The owner deferred this shared operation until the Phase 10 handoff on `main`. Use disposable PostgreSQL for phase acceptance.
 

@@ -83,7 +83,7 @@ class SellerChatStore:
                              follow_up=existing["seller_follow_up"])
 
             latest = db.execute("""
-                SELECT t.id, t.status, t.lease_until > clock_timestamp() AS active
+                SELECT t.id, t.status, t.claim_expires_at > clock_timestamp() AS active
                 FROM engagement.messages m JOIN engagement.turns t
                     ON (t.conversation_id, t.id) = (m.conversation_id, m.turn_id)
                 WHERE m.conversation_id=%s AND m.message_kind='user_text'
@@ -111,7 +111,7 @@ class SellerChatStore:
             token = uuid4()
             db.execute("""
                 UPDATE engagement.turns SET status='running', finished_at=NULL,
-                    claim_token=%s, lease_until=clock_timestamp()+interval '30 seconds'
+                    claim_token=%s, claim_expires_at=clock_timestamp()+interval '30 seconds'
                 WHERE conversation_id=%s AND id=%s
             """, (token, conversation, turn_id))
             previous = db.execute("""
@@ -130,9 +130,9 @@ class SellerChatStore:
             status = "failed" if command.reply is None else "completed"
             updated = db.execute("""
                 UPDATE engagement.turns SET status=%s, finished_at=clock_timestamp(),
-                    claim_token=NULL, lease_until=NULL, seller_follow_up=%s
+                    claim_token=NULL, claim_expires_at=NULL, seller_follow_up=%s
                 WHERE conversation_id=%s AND id=%s AND status='running'
-                  AND claim_token=%s AND lease_until > clock_timestamp()
+                  AND claim_token=%s AND claim_expires_at > clock_timestamp()
                 RETURNING id
             """, (status, command.follow_up, conversation, turn_id, command.claim_token)).fetchone()
             if updated is None:
@@ -176,7 +176,7 @@ def require_scope(db, account, listing, conversation, *, lock=False):
 def clear_claim(db, conversation, turn_id, status):
     db.execute("""
         UPDATE engagement.turns SET status=%s, finished_at=clock_timestamp(),
-            claim_token=NULL, lease_until=NULL WHERE conversation_id=%s AND id=%s
+            claim_token=NULL, claim_expires_at=NULL WHERE conversation_id=%s AND id=%s
     """, (status, conversation, turn_id))
 
 

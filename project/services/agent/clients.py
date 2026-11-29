@@ -1,11 +1,12 @@
 """Receiver-scoped, actor-authenticated HTTP calls; no cross-service SQL."""
 import json
 from dataclasses import dataclass, field
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 from uuid import UUID
 import httpx2 as httpx
 from fastapi import HTTPException
 from pydantic import ValidationError
+from project.shared.chat_evidence import BUYER_EVIDENCE_PATH, BuyerListingEvidence
 from project.shared.cognito import InvalidAccessToken, VerificationUnavailable
 from project.shared.service_auth import SERVICE_TOKEN_HEADER
 from project.shared.seller_chat import PREPARATION_PATH, Preparation
@@ -29,16 +30,19 @@ class Services:
         self.engagement_token, self.property_token = engagement_token, property_token
         self.transport = transport
 
-    def call(self, origin, path, authorization, token, method="GET", *, body=None, limit=16384):
+    def call(self, origin, path, authorization, token, method="GET", *,
+             body=None, limit=16384, forward_conflict=False):
         try:
             with httpx.Client(timeout=3, follow_redirects=False, transport=self.transport) as client:
-                with client.stream(method, origin + path, json=body, headers={
+                with client.stream(method, origin + path, headers={
                     "Authorization": authorization, SERVICE_TOKEN_HEADER: token,
                     "Accept-Encoding": "identity",
-                }) as response:
+                }, json=body) as response:
                     if response.status_code in (401, 403, 404):
                         raise HTTPException(response.status_code, "Resource unavailable")
-                    if response.status_code == 409 and ("/seller-chat" in path or "/seller-preparation/proposals/" in path):
+                    if response.status_code == 409 and (
+                            forward_conflict or "/seller-chat" in path
+                            or "/seller-preparation/proposals/" in path):
                         raise HTTPException(409, "Chat action conflicts with current state")
                     if response.status_code == 422 and "/seller-preparation/proposals/" in path:
                         raise HTTPException(422, "Check the proposed facts")
@@ -87,6 +91,73 @@ class Services:
         return parse_response(AppliedProposal, self.call(
             self.property, path, actor.authorization, self.property_token, "POST", body=body,
         ))
+
+    def search_published(self, actor, criteria):
+        result = self.call(self.property, "/published-listings?" + urlencode(criteria),
+                           actor.authorization, self.property_token, limit=2 * 1024 * 1024)
+        if not isinstance(result, dict) or not isinstance(result.get("items"), list):
+            raise HTTPException(503, "Published search unavailable")
+        return result
+
+    def buyer_evidence(self, actor, listing_id: UUID) -> BuyerListingEvidence:
+        result = self.call(self.property, BUYER_EVIDENCE_PATH.format(listing_id=listing_id),
+                           actor.authorization, self.property_token, limit=256 * 1024)
+        try:
+            evidence = BuyerListingEvidence.model_validate(result)
+        except ValueError:
+            raise HTTPException(503, "Listing evidence unavailable") from None
+        if evidence.listing_id != listing_id:
+            raise HTTPException(503, "Listing evidence unavailable")
+        return evidence
+
+    def open_buyer_conversation(self, actor, listing_id: UUID) -> dict:
+        result = self.call(self.engagement, "/conversations/buyer-property",
+                           actor.authorization, self.engagement_token, "POST",
+                           body={"listing_id": str(listing_id)})
+        if not isinstance(result, dict) or "id" not in result:
+            raise HTTPException(503, "Conversation unavailable")
+        return result
+
+    def get_buyer_conversation(self, actor, conversation_id: UUID, listing_id: UUID) -> dict:
+        result = self.call(self.engagement, f"/conversations/{conversation_id}?listing_id={listing_id}",
+                           actor.authorization, self.engagement_token, limit=512 * 1024)
+        if not isinstance(result, dict) or "conversation" not in result:
+            raise HTTPException(503, "Conversation unavailable")
+        return result
+
+    def claim_buyer_turn(self, actor, conversation_id: UUID, *, listing_id: UUID,
+                         client_action_id: UUID, user_text: str) -> dict:
+        result = self.call(self.engagement, f"/conversations/{conversation_id}/turns/claim",
+                           actor.authorization, self.engagement_token, "POST",
+                           body={"listing_id": str(listing_id),
+                                 "client_action_id": str(client_action_id),
+                                 "user_text": user_text},
+                           limit=512 * 1024, forward_conflict=True)
+        if not isinstance(result, dict) or result.get("state") not in ("claimed", "completed"):
+            raise HTTPException(503, "Conversation unavailable")
+        return result
+
+    def complete_buyer_turn(self, actor, conversation_id: UUID, turn_id: UUID, *, listing_id: UUID,
+                            claim_token: UUID, reply_body: str, reply_actions: dict | None) -> dict:
+        result = self.call(self.engagement, f"/conversations/{conversation_id}/turns/{turn_id}/complete",
+                           actor.authorization, self.engagement_token, "POST",
+                           body={"listing_id": str(listing_id), "claim_token": str(claim_token),
+                                 "reply_body": reply_body, "reply_actions": reply_actions},
+                           limit=256 * 1024, forward_conflict=True)
+        if not isinstance(result, dict) or "reply_message" not in result:
+            raise HTTPException(503, "Conversation unavailable")
+        return result
+
+    def fail_buyer_turn(self, actor, conversation_id: UUID, turn_id: UUID, *, listing_id: UUID,
+                        claim_token: UUID, failure_code: str) -> None:
+        try:
+            self.call(self.engagement, f"/conversations/{conversation_id}/turns/{turn_id}/fail",
+                      actor.authorization, self.engagement_token, "POST",
+                      body={"listing_id": str(listing_id), "claim_token": str(claim_token),
+                            "failure_code": failure_code},
+                      forward_conflict=True)
+        except HTTPException:
+            pass
 
     def require_revision(self, actor, command):
         showcase = command.job_kind == "generate_showcase"

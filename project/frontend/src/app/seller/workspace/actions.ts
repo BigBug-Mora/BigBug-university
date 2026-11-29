@@ -1,5 +1,6 @@
 "use server";
 
+import { decideDisclosureRequest } from "@/server/disclosures";
 import { propertyRequest, listingPhotos, initiatePhoto, verifyPhoto } from "@/server/property";
 import { revalidatePath } from "next/cache";
 import { agentRequest, type ShowcaseJob } from "@/server/agent";
@@ -149,6 +150,29 @@ export async function publishListing(
     revalidatePath(`/seller/workspace/${listing}`);
     revalidatePath(`/seller/workspace/${listing}/preview`);
     revalidatePath(`/buyer/listings/${listing}`);
+  }
+  return result;
+}
+
+export async function decideDisclosure(
+  listing: string,
+  requestId: string,
+  payload: {
+    action_id: string;
+    outcome: "granted" | "declined";
+    private_detail_ids?: string[];
+  },
+) {
+  if (!id.test(listing) || !id.test(requestId) || !id.test(payload.action_id)) {
+    return invalid;
+  }
+  if (payload.private_detail_ids?.some((detailId) => !id.test(detailId))) {
+    return invalid;
+  }
+  const result = await decideDisclosureRequest(requestId, payload);
+  if (result.ok) {
+    revalidatePath("/seller/workspace");
+    revalidatePath(`/seller/workspace/${listing}`);
   }
   return result;
 }

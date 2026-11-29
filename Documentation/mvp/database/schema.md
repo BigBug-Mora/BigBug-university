@@ -535,6 +535,7 @@ CREATE TABLE engagement.conversations (
     participant_account_id  uuid NOT NULL REFERENCES account.accounts(id),
     chat_kind               varchar(20) NOT NULL,
     created_at              timestamptz NOT NULL DEFAULT now(),
+    updated_at              timestamptz NOT NULL DEFAULT now(),
 
     UNIQUE (listing_id, participant_account_id, chat_kind),
     UNIQUE (listing_id, id, chat_kind),
@@ -546,19 +547,24 @@ CREATE TABLE engagement.turns (
     conversation_id   uuid NOT NULL REFERENCES engagement.conversations(id),
     client_action_id  uuid NOT NULL,
     status            varchar(16) NOT NULL,
+    claim_token       uuid,
+    claim_expires_at  timestamptz,
+    attempt_no        integer NOT NULL DEFAULT 0 CHECK (attempt_no >= 0),
+    failure_code      text,
+    active_slot       boolean GENERATED ALWAYS AS
+                      (CASE WHEN status IN ('pending', 'running') THEN true END) STORED,
     created_at        timestamptz NOT NULL DEFAULT now(),
     finished_at       timestamptz,
-    claim_token       uuid,
-    lease_until       timestamptz,
     seller_follow_up  varchar(32),
 
     UNIQUE (conversation_id, client_action_id),
     UNIQUE (conversation_id, id),
+    UNIQUE (conversation_id, active_slot),
     CHECK (status IN ('pending', 'running', 'completed', 'failed')),
-    CHECK (
-        (claim_token IS NULL AND lease_until IS NULL) OR
-        (status = 'running' AND claim_token IS NOT NULL AND lease_until IS NOT NULL)
-    )
+    CHECK (status <> 'running' OR (claim_token IS NOT NULL AND claim_expires_at IS NOT NULL)),
+    CHECK (status = 'running' OR (claim_token IS NULL AND claim_expires_at IS NULL)),
+    CHECK ((status IN ('completed', 'failed')) = (finished_at IS NOT NULL)),
+    CHECK (status = 'failed' OR failure_code IS NULL)
 );
 
 CREATE TABLE engagement.messages (
@@ -569,6 +575,7 @@ CREATE TABLE engagement.messages (
     message_kind     varchar(24) NOT NULL,
     write_action_id  uuid NOT NULL,
     body             text,
+    reply_actions    jsonb,
     created_at       timestamptz NOT NULL DEFAULT now(),
 
     UNIQUE (conversation_id, sequence_no),
@@ -582,7 +589,8 @@ CREATE TABLE engagement.messages (
         OR
         (message_kind IN ('share_card', 'inquiry_status',
                           'shared_answer', 'disclosure_status') AND body IS NULL)
-    )
+    ),
+    CHECK (reply_actions IS NULL OR (message_kind = 'agent_reply' AND jsonb_typeof(reply_actions) = 'object'))
 );
 
 CREATE TABLE engagement.seller_proposals (
@@ -783,6 +791,7 @@ CREATE TABLE engagement.disclosure_decisions (
 
     UNIQUE (seller_account_id, action_id),
     UNIQUE (id, outcome, request_kind),
+    UNIQUE (request_id, id),
     FOREIGN KEY (request_id, request_kind)
         REFERENCES engagement.disclosure_requests(id, request_kind),
     CHECK (outcome IN ('granted', 'declined'))
@@ -815,6 +824,27 @@ CREATE TABLE engagement.disclosure_grants (
 -- each granted detail ID. Property checks the listing, kind, and active state.
 -- On edit: keep the detail ID. On removal: clear its value and retire the ID
 -- permanently. A later detail in the same slot must receive a new ID.
+
+ALTER TABLE engagement.messages
+    ADD COLUMN disclosure_request_id uuid REFERENCES engagement.disclosure_requests(id),
+    ADD COLUMN disclosure_decision_id uuid,
+    ADD FOREIGN KEY (disclosure_request_id, disclosure_decision_id)
+        REFERENCES engagement.disclosure_decisions(request_id, id),
+    ADD CHECK (
+        (message_kind = 'disclosure_status' AND disclosure_request_id IS NOT NULL)
+        OR
+        (message_kind <> 'disclosure_status'
+            AND disclosure_request_id IS NULL
+            AND disclosure_decision_id IS NULL)
+    );
+
+CREATE UNIQUE INDEX uq_messages_disclosure_pending
+    ON engagement.messages (conversation_id, disclosure_request_id)
+    WHERE message_kind = 'disclosure_status' AND disclosure_decision_id IS NULL;
+
+CREATE UNIQUE INDEX uq_messages_disclosure_decision
+    ON engagement.messages (conversation_id, disclosure_decision_id)
+    WHERE message_kind = 'disclosure_status' AND disclosure_decision_id IS NOT NULL;
 
 -- ============================================================
 -- 10. AGENT RUNS AND BACKGROUND JOBS
