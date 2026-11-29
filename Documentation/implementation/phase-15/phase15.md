@@ -6,14 +6,27 @@ Verify the full seller-to-buyer workflow for houses, apartments, and land on a c
 
 ## Dependencies
 
-- Phases 1–14 provide the identity, listing, job, agent, and engagement workflows. [Phase 9](../phase-09/phase9.md) is still open in the roadmap. Confirm its showcase generation, seller edits, explicit publication, and stale-result checks before signing off on the publication workflow.
-- [Phase 13](../roadmap.md#phases) is still open and has no phase plan. Its inquiry grouping, answer delivery, and rollback behavior are required for release acceptance. Confirm the entry points when Phase 13 lands. [Ordinary answer contracts](../../mvp/database/contracts.md#ordinary-seller-questions-and-answers)
-- [Phase 14](../phase-14/phase14.md) records passing disclosure checks. Reuse its browser coverage for the grant and protected result. [Private disclosure contracts](../../mvp/database/contracts.md#private-disclosures)
+- Phases 1–14 are complete on `main` and provide the identity, listing, photo, job, agent, inquiry, and disclosure workflows.
+  - [Phase 9](../phase-09/phase9.md) covers showcase generation, seller edits, explicit publication, and stale-result preservation.
+  - [Phase 13](../phase-13/phase13.md) covers inquiry grouping, answer review/proposals, atomic **Share answer**, rollback on delivery write failure, and chat delivery.
+  - [Phase 14](../phase-14/phase14.md) covers separate phone/location requests, selective grants, protected results, live updates, and retirement isolation.
+
+## Coverage map
+
+- **Cross-service database, roles, and rollback/concurrency checks** (`project/tests/integration/identity_acceptance.py` + `project/services/*/tests/`):
+  - Migrations `0001`–`0009`, runtime grants, `listings.sql`, and `assert_database.sql`.
+  - `project/services/engagement/tests/test_inquiry_sharing.py`: inquiry grouping, shared answer delivery to multiple buyers, later retrieval, and full transaction rollback after a failed delivery write (`test_later_delivery_failure_rolls_back_all_writes_and_retry_succeeds`).
+  - `project/services/agent/tests/test_resilience_and_isolation.py`: broker downtime, duplicate delivery, killed worker lease recovery, timeouts, and execution-scope isolation (executed inside the Linux `estateflow-agent-test` container when running on Windows hosts).
+- **Compose Playwright acceptance specs** (`project/frontend/tests/*-stack.spec.ts`):
+  - `release-workflow-stack.spec.ts`: full end-to-end seller-to-buyer workflow for **house**, **apartment**, and **land** (UI draft creation, S3 dark photo upload, private details, inspection checklist review, showcase generation + seller editing + preview + explicit publish, buyer search discovery, Property Chat missing-fact inquiry, seller answer + share + chat delivery, public display approval + republish, private disclosure request + grant + protected result + denial of another buyer).
+  - `ordinary-inquiries-stack.spec.ts`: multi-buyer equivalent grouping (`buyer`, `buyer-b`), distinct truck-turning group, Seller Chat ambiguity clarification, lost-response share retry, third-buyer (`buyer-c`) direct retrieval, historical delivery wording preservation across later publish, and decline + reopen.
+  - `disclosures-stack.spec.ts`: selective grants, seller and other-buyer (`buyer-b`) `404` isolation, live in-place edits, and retirement requiring a new grant.
+  - `seller-assist-stack.spec.ts`, `showcase-stack.spec.ts`, `photos-stack.spec.ts`, `publication-stack.spec.ts`, `buyer-chat-stack.spec.ts`, `buyer-agent-stack.spec.ts`, `search-stack.spec.ts`, `search-ui-stack.spec.ts`, `drafts-stack.spec.ts`, `identity-stack.spec.ts`.
 
 ## Progress
 
-- [ ] Map the three fictional property scenarios to the existing Compose acceptance runner and Playwright specs. Identify missing coverage for the full workflow and assign any product defects to the owning service.
-- [ ] Add missing cross-service coverage to the existing CI workflow. Use the disposable PostgreSQL 17 database, test identities, RabbitMQ, and deterministic model fixtures. Use additional fixture buyers for equivalent inquiries, later access to a shared answer, and access checks on protected disclosures.
+- [x] Map the three fictional property scenarios to the existing Compose acceptance runner and Playwright specs. Identify missing coverage for the full workflow and assign any product defects to the owning service.
+- [x] Add missing cross-service coverage to the existing CI workflow. Use the disposable PostgreSQL 17 database, test identities, RabbitMQ, and deterministic model fixtures. Use additional fixture buyers for equivalent inquiries, later access to a shared answer, and access checks on protected disclosures.
 - [ ] Run the full acceptance suite from a clean checkout and record the Git revision, local result, and matching CI run.
 - [ ] Rehearse the seller and buyer workflow against shared AWS for all three property types. Confirm the shared database is at the required migration revision and runtime grants are in place before running the rehearsal. Record results using fictional listing data and omit private values from the evidence.
 

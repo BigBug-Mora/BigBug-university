@@ -163,10 +163,21 @@ test("Private disclosures keep phone and location requests separate, honor selec
   await expect(page.getByTestId("disclosure-item-active")).toContainText(addr1);
   await expect(page.locator("body")).not.toContainText("80.633726");
 
-  // 7. Another signed-in account cannot open Buyer 1's protected disclosure result.
-  const unauthorized = await sellerPage.goto(`/buyer/listings/${listingId}/disclosures/${phoneReq2Id}`);
-  expect(unauthorized?.status()).toBe(404);
+  // 7. Another signed-in account (both seller and another buyer) cannot open Buyer 1's protected disclosure result.
+  const unauthorizedSeller = await sellerPage.goto(`/buyer/listings/${listingId}/disclosures/${phoneReq2Id}`);
+  expect(unauthorizedSeller?.status()).toBe(404);
   await expect(sellerPage.locator("body")).not.toContainText(phone1);
+
+  const buyerBContext = await browser.newContext();
+  try {
+    const buyerBPage = await buyerBContext.newPage();
+    await signInAs(buyerBPage, `/buyer/listings/${listingId}`, "buyer-b");
+    const unauthorizedBuyer = await buyerBPage.goto(`/buyer/listings/${listingId}/disclosures/${phoneReq2Id}`);
+    expect(unauthorizedBuyer?.status()).toBe(404);
+    await expect(buyerBPage.locator("body")).not.toContainText(phone1);
+  } finally {
+    await buyerBContext.close();
+  }
 
   // 8. Editing shared phone1 and written_address in place updates Buyer 1's existing results immediately without republishing.
   const phone1Updated = "+94771119999";
