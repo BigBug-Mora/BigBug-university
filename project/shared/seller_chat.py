@@ -41,6 +41,7 @@ class Message(ChatModel):
     client_action_id: UUID | None = None
     proposal: Proposal | None = None
     follow_up: FollowUp | None = None
+    answer_proposal_id: UUID | None = None
 
 
 class History(Conversation):

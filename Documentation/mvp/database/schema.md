@@ -665,12 +665,18 @@ CREATE TABLE engagement.answer_proposals (
     wording                   text NOT NULL CHECK (btrim(wording) <> ''),
     fact_version_id           uuid,
     proposed_field_value      jsonb,
+    reviewed_evidence         jsonb, -- Added in 0008. Typed value, unit, precision, source and qualifiers.
+    action_id                 uuid,
+    conversation_id           uuid REFERENCES engagement.conversations(id),
     storage_kind              text GENERATED ALWAYS AS
                               (CASE WHEN fact_version_id IS NULL THEN 'dedicated' ELSE 'versioned' END) STORED,
     reviewed_revision_id      uuid NOT NULL,
     created_at                timestamptz NOT NULL DEFAULT now(),
 
     UNIQUE (listing_id, fact_key, id),
+    UNIQUE (seller_account_id, listing_id, action_id),
+    FOREIGN KEY (conversation_id, seller_source_message_id) REFERENCES engagement.messages(conversation_id, id),
+    FOREIGN KEY (conversation_id, share_card_message_id) REFERENCES engagement.messages(conversation_id, id),
     FOREIGN KEY (listing_id, reviewed_revision_id)
         REFERENCES property.listing_revisions(listing_id, id),
     CHECK (num_nonnulls(fact_version_id, proposed_field_value) = 1),

@@ -43,9 +43,10 @@ class Services:
                         raise HTTPException(response.status_code, "Resource unavailable")
                     if response.status_code == 409 and (
                             forward_conflict or "/seller-chat" in path
-                            or "/seller-preparation/proposals/" in path):
+                            or "/seller-preparation/proposals/" in path or path.startswith("/internal/seller-inquiries/")):
                         raise HTTPException(409, "Chat action conflicts with current state")
-                    if response.status_code == 422 and "/seller-preparation/proposals/" in path:
+                    if response.status_code == 422 and ("/seller-preparation/proposals/" in path
+                                                        or path.startswith("/internal/seller-inquiries/")):
                         raise HTTPException(422, "Check the proposed facts")
                     encoding = response.headers.get("Content-Encoding", "identity").lower()
                     if response.status_code != 200 or encoding != "identity":
@@ -79,6 +80,14 @@ class Services:
         if context.listing_id != listing_id:
             raise HTTPException(503, "Service unavailable")
         return context
+
+    def inquiry_review(self, actor, path, model, *, command=None):
+        payload = self.call(self.engagement, path, actor.authorization, self.engagement_token,
+                            "POST" if command is not None else "GET",
+                            body=command.model_dump(mode="json") if command is not None else None)
+        if payload is None and "/actions/" in path:
+            return None
+        return parse_response(model, payload)
 
     def validate_proposal(self, actor, listing_id, proposal):
         path = VALIDATE_PROPOSAL_PATH.format(listing_id=listing_id)

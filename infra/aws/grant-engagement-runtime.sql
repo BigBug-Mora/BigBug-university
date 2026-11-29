@@ -22,4 +22,9 @@ GRANT USAGE ON SCHEMA property TO estateflow_engagement;
 GRANT EXECUTE ON FUNCTION property.lock_published_listing_for_inquiry(uuid),
                           property.resolve_inquiry_fact(uuid, text, jsonb, text[])
 TO estateflow_engagement;
+GRANT SELECT (fact_key, display_name) ON property.fact_definitions TO estateflow_engagement;
+GRANT SELECT, INSERT ON engagement.answer_proposals TO estateflow_engagement;
+GRANT EXECUTE ON FUNCTION property.inquiry_answer_context(uuid, uuid, text),
+                          property.stage_inquiry_answer(uuid, uuid, uuid, text, jsonb, uuid)
+TO estateflow_engagement;
 COMMIT;

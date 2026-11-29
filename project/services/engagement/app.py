@@ -13,6 +13,7 @@ from project.services.engagement.accounts import AccountStore, AccountStoreUnava
 from project.services.engagement.conversations import ConversationStore, conversation_routes
 from project.services.engagement.disclosures import DisclosureStore, disclosure_routes
 from project.services.engagement.property_client import PropertyClient
+from project.services.engagement.inquiry_answers import answer_routes
 from project.services.engagement.seller_chat import SellerChatStore
 from project.shared.cognito import CognitoVerifier, InvalidAccessToken, VerificationUnavailable
 from project.shared.service_auth import SERVICE_TOKEN_HEADER, ServiceAuthenticator
@@ -36,6 +37,7 @@ def build_app(
     disclosures: DisclosureStore | None = None,
     *,
     seller_chat: SellerChatStore | None = None,
+    inquiry_property: PropertyClient | None = None,
 ) -> FastAPI:
     if isinstance(conversations, SellerChatStore):
         seller_chat, conversations = conversations, None
@@ -132,6 +134,8 @@ def build_app(
                               command: FinalizeProposal, account=Depends(require_agent)) -> Proposal:
             return seller_chat.finalize_proposal(account, listing_id, conversation_id, proposal_id, command)
 
+    if seller_chat is not None and inquiry_property is not None:
+        app.include_router(answer_routes(require_actor, seller_chat, inquiry_property))
     if conversations is not None:
         app.include_router(conversation_routes(require_actor, conversations))
     if disclosures is not None:
@@ -149,10 +153,12 @@ def create_app() -> FastAPI:
     if os.getenv("ESTATEFLOW_AGENT_TO_ENGAGEMENT_TOKEN"):
         callers["agent"] = os.environ["ESTATEFLOW_AGENT_TO_ENGAGEMENT_TOKEN"]
     disclosures = None
+    inquiry_property = None
     property_origin = os.getenv("ESTATEFLOW_PROPERTY_BASE_URL")
     property_token = os.getenv("ESTATEFLOW_ENGAGEMENT_TO_PROPERTY_TOKEN")
     if property_origin and property_token:
-        disclosures = DisclosureStore(db_url, PropertyClient(property_origin, property_token))
+        inquiry_property = PropertyClient(property_origin, property_token)
+        disclosures = DisclosureStore(db_url, inquiry_property)
     return build_app(
         AccountStore(db_url),
         CognitoVerifier(
@@ -165,4 +171,5 @@ def create_app() -> FastAPI:
         ConversationStore(db_url),
         disclosures,
         seller_chat=SellerChatStore(db_url),
+        inquiry_property=inquiry_property,
     )

@@ -19,6 +19,7 @@ from .db import transaction
 from .models import SubmitJob
 from .search_fixture import interpret_fixture
 from .seller_chat import seller_routes
+from .seller_inquiry_answers import inquiry_review_routes
 from .seller_workflow import configured_reply
 from . import jobs
 
@@ -57,6 +58,7 @@ def build_app(settings, authentication, services, interpret_search=None, decide_
         return authentication.require(request)
 
     app.include_router(seller_routes(require, services, seller_reply))
+    app.include_router(inquiry_review_routes(require, services))
 
     @app.post("/buyer/search")
     def search(command: BuyerSearchRequest, actor=Depends(require)):

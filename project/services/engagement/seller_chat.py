@@ -45,12 +45,16 @@ class SellerChatStore:
                        m.body, t.status AS turn_status,
                        CASE WHEN m.message_kind='user_text' THEN t.client_action_id END AS client_action_id,
                        CASE WHEN m.message_kind='agent_reply' THEN t.seller_follow_up END AS follow_up,
-                       to_jsonb(p) - 'conversation_id' AS proposal
+                       to_jsonb(p) - 'conversation_id' AS proposal,
+                       a.id AS answer_proposal_id
                 FROM engagement.messages m JOIN engagement.turns t
                     ON (t.conversation_id, t.id) = (m.conversation_id, m.turn_id)
                 LEFT JOIN engagement.seller_proposals p
                     ON (p.conversation_id, p.turn_id) = (t.conversation_id, t.id)
                     AND m.message_kind='agent_reply'
+                LEFT JOIN engagement.messages card ON card.conversation_id = m.conversation_id
+                    AND card.turn_id = m.turn_id AND card.message_kind = 'share_card' AND m.message_kind='agent_reply'
+                LEFT JOIN engagement.answer_proposals a ON a.share_card_message_id = card.id
                 WHERE m.conversation_id=%s AND (%s::bigint IS NULL OR m.sequence_no < %s)
                   AND m.message_kind IN ('user_text', 'agent_reply')
                 ORDER BY m.sequence_no DESC LIMIT %s
@@ -181,9 +185,11 @@ def clear_claim(db, conversation, turn_id, status):
 
 
 def append_message(db, conversation, turn_id, kind, text):
+    message_id = uuid4()
     db.execute("""
         INSERT INTO engagement.messages (id, conversation_id, turn_id, sequence_no,
                                          message_kind, write_action_id, body)
         SELECT %s, %s, %s, coalesce(max(sequence_no), 0)+1, %s, %s, %s
         FROM engagement.messages WHERE conversation_id=%s
-    """, (uuid4(), conversation, turn_id, kind, uuid4(), text, conversation))
+    """, (message_id, conversation, turn_id, kind, uuid4(), text, conversation))
+    return message_id
