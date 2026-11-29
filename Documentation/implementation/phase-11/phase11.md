@@ -18,6 +18,7 @@ Baseline is main at `66ce1c1`. Phase 5 supplies the typed Property search, tri-s
 - Keep hard and preferred criteria separate. Unknown required vehicle access remains a candidate that needs confirmation. Confirmed hard matches rank ahead of those candidates. Preferences can change order within each group.
 - Put interpreted criteria in the existing relative search path. Keep the buyer's original text out of URLs and logs. Use the existing published listing path and search context, which Phase 12 can carry into its future chat route. Phase 12 still owns listing-scoped evidence and conversations. Neither workflow requires the other or Phase 8.
 - Use the configured direct Anthropic model behind an adapter. Exercise acceptance with fictional data and a deterministic interpretation fixture. The interactive search path runs with the background consumers stopped.
+- After Phase 08 landed on main at `c440c62`, the implementation branch adopted the same bounded Claude Messages client for search and inspection. The two workflows keep their own output contracts, time budgets and entry points. Search still runs independently of the Inspector worker.
 
 ## Phase acceptance
 
@@ -26,5 +27,7 @@ Run `python project/tests/integration/identity_acceptance.py`. From the signed-i
 ## Completion evidence
 
 Local acceptance passed on 2026-11-29 (Asia/Colombo) with 54 Property, 9 Engagement, 31 Agent, 14 standalone Playwright, and 9 Compose Playwright checks. The durable-job HTTP smoke and frontend lint, build, and typecheck also passed. The running development stack kept its ports. The disposable stack used alternate host mappings, and the Agent prefork tests ran in the Linux Agent image. [Subphase 11.3 evidence](phase11.3.md#verification)
+
+The follow-up run against the combined Phase 08 and 11 branch passed 55 Property, 9 Engagement, 46 Agent, 14 standalone Playwright, 9 Compose Playwright, and 3 job HTTP checks, including both Inspector smoke cases. Frontend lint, build, and typecheck passed again. The Buyer Agent browser test confirmed that the listing link still carries the structured search query Phase 12 needs.
 
 The stack checks use fictional identities and a deterministic interpreter. Live Anthropic inference remains unverified.

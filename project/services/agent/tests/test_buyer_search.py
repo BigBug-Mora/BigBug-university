@@ -1,3 +1,4 @@
+import asyncio
 import json
 import unittest
 from unittest.mock import Mock
@@ -6,18 +7,19 @@ import httpx2 as httpx
 from fastapi.testclient import TestClient
 
 from project.services.agent.app import build_app
-from project.services.agent.model_provider import AnthropicModel, ModelUnavailable, ToolOutput
+from project.services.agent.anthropic_messages import AnthropicMessages, ToolReply
+from project.services.agent.executors import ExecutionFailure, RunMetrics, TransientFailure
 from project.services.agent.tests.support import AgentCase
 
 
 class BuyerSearchTests(AgentCase):
     def setUp(self):
         super().setUp()
-        self.interpret = Mock(return_value=ToolOutput({
+        self.interpret = Mock(return_value=ToolReply({
             "requirements": {"town": "Example Town", "max_price": "5100000", "currency": "LKR",
                              "vehicle_access": "required"},
             "preferences": [{"property_type": "land"}],
-        }, "fixture", 12, 20, 8))
+        }, RunMetrics("fixture", 20, 8, 12)))
         self.result = {"items": [{"listing_id": str(self.listing), "vehicle_access_status": "unknown",
                                   "match_status": "needs_confirmation", "preference_outcomes": ["matched"]}],
                        "total": 1, "limit": 20, "offset": 0}
@@ -82,7 +84,7 @@ class BuyerSearchTests(AgentCase):
     def test_clarifications_do_not_query_property(self):
         for data, reason in (({"clarification": "unsupported_criteria"}, "unsupported_criteria"),
                              ({}, "ambiguous_request")):
-            self.interpret.return_value = ToolOutput(data, "fixture", 0)
+            self.interpret.return_value = ToolReply(data, RunMetrics("fixture", 1, 1, 0))
             result = self.submit_search()
             self.assertEqual(result.json(), {"status": "clarification", "reason": reason})
         self.assertEqual({call.url.path for call in self.calls}, {"/internal/accounts/resolve"})
@@ -92,7 +94,7 @@ class BuyerSearchTests(AgentCase):
         for bad in ({"results": [{"listing_id": "made-up"}]}, {"requirements": {"max_price": 1}},
                     {"preferences": [{"min_bedrooms": True}]},
                     {"preferences": [{"town": "Test"}, {"town": "Test"}]}):
-            self.interpret.return_value = ToolOutput(bad, "fixture", 0)
+            self.interpret.return_value = ToolReply(bad, RunMetrics("fixture", 1, 1, 0))
             response = self.submit_search()
             self.assertEqual(response.status_code, 503)
             self.assertNotIn("made-up", response.text)
@@ -100,7 +102,7 @@ class BuyerSearchTests(AgentCase):
         self.interpret.return_value = valid
         self.property_status = 502
         self.assertEqual(self.submit_search().status_code, 503)
-        self.interpret.side_effect = ModelUnavailable("provider credentials")
+        self.interpret.side_effect = TransientFailure("provider credentials")
         response = self.submit_search()
         self.assertEqual(response.status_code, 503)
         self.assertNotIn("credentials", response.text)
@@ -115,20 +117,24 @@ class AnthropicTransportTests(unittest.TestCase):
             self.assertEqual(body["thinking"], {"type": "disabled"})
             self.assertEqual(body["tool_choice"], {"type": "tool", "name": "search", "disable_parallel_tool_use": True})
             return httpx.Response(200, json={
+                "model": "configured",
                 "stop_reason": "tool_use", "content": [{"type": "tool_use", "name": "search", "input": {"ok": True}}],
                 "usage": {"input_tokens": 15, "output_tokens": 3},
             })
 
-        output = AnthropicModel("fake", "configured", transport=httpx.MockTransport(serve)).tool_output(
-            system="instructions", text="a fictional query", name="search", schema={"type": "object"})
+        provider = AnthropicMessages("fake", "configured", transport=httpx.MockTransport(serve))
+        output = asyncio.run(provider.tool(
+            system="instructions", text="a fictional query", name="search", schema={"type": "object"}))
         self.assertEqual(output.data, {"ok": True})
-        self.assertEqual((output.model_id, output.input_tokens, output.output_tokens), ("configured", 15, 3))
+        self.assertEqual((output.metrics.model_id, output.metrics.input_tokens, output.metrics.output_tokens),
+                         ("configured", 15, 3))
 
     def test_fails_closed_for_wrong_truncated_or_unavailable_provider(self):
+        meta = {"model": "configured", "usage": {"input_tokens": 15, "output_tokens": 3}}
         for response in (httpx.Response(500), httpx.Response(200, text="not json"),
-                         httpx.Response(200, json={"stop_reason": "max_tokens", "content": []}),
-                         httpx.Response(200, json={"stop_reason": "tool_use",
-                                                  "content": [{"type": "tool_use", "name": "other", "input": {}}]})):
-            provider = AnthropicModel("fake", "configured", transport=httpx.MockTransport(lambda _: response))
-            with self.subTest(response=response), self.assertRaises(ModelUnavailable):
-                provider.tool_output(system="instructions", text="query", name="search", schema={})
+                         httpx.Response(200, json=meta | {"stop_reason": "max_tokens", "content": []}),
+                         httpx.Response(200, json=meta | {"stop_reason": "tool_use",
+                                                         "content": [{"type": "tool_use", "name": "other", "input": {}}]})):
+            provider = AnthropicMessages("fake", "configured", transport=httpx.MockTransport(lambda _: response))
+            with self.subTest(response=response), self.assertRaises(ExecutionFailure):
+                asyncio.run(provider.tool(system="instructions", text="query", name="search", schema={}))

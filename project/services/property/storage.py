@@ -33,11 +33,12 @@ class Storage:
             ExpiresIn=self.upload_ttl))
         return {"upload_url": url, "required_headers": headers, "expires_in": self.upload_ttl}
 
-    def read(self, photo):
+    def read(self, photo, *, internal=False):
         params = {"Bucket": self.bucket, "Key": photo["object_key"]}
         if photo["object_version"]:
             params["VersionId"] = photo["object_version"]
-        return self._call(lambda: self.signer.generate_presigned_url(
+        signer = self.client if internal else self.signer
+        return self._call(lambda: signer.generate_presigned_url(
             "get_object", Params=params, ExpiresIn=self.read_ttl))
 
     def inspect(self, key):

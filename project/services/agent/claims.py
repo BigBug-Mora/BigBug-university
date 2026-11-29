@@ -16,7 +16,11 @@ class Claim:
     attempt: dict = field(repr=False)
 
 
-def close_run(db, attempt, status, code=None):
+def close_run(db, attempt, status, code=None, *, metrics=None):
+    if metrics is not None:
+        db.exec_driver_sql("""UPDATE agent.runs SET model_id=%s,input_tokens=%s,output_tokens=%s,provider_ms=%s
+                              WHERE id=%s""", (metrics.model_id, metrics.input_tokens, metrics.output_tokens,
+                                                metrics.provider_ms, attempt["run_id"]))
     db.exec_driver_sql("UPDATE agent.runs SET status=%s,failure_code=%s,finished_at=clock_timestamp() WHERE id=%s",
                        (status, code, attempt["run_id"]))
 
@@ -95,17 +99,17 @@ def fenced(db, settings, claim, outcome, code):
     return job, attempt
 
 
-def complete_attempt_success(settings, claim, output):
+def complete_attempt_success(settings, claim, output, *, metrics=None):
     with transaction(settings) as db:
         job, attempt = fenced(db, settings, claim, "succeeded", None)
         db.exec_driver_sql("""INSERT INTO agent.job_results (job_id,produced_by_attempt_id,validated_output)
             VALUES (%s,%s,%s) ON CONFLICT (job_id) DO NOTHING""", (job["id"], attempt["id"], Jsonb(output)))
-        close_run(db, attempt, "succeeded")
+        close_run(db, attempt, "succeeded", metrics=metrics)
         db.exec_driver_sql("UPDATE agent.jobs SET status='succeeded',failure_code=NULL,finished_at=clock_timestamp() WHERE id=%s", (job["id"],))
 
 
-def complete_attempt_failure(settings, claim, code, *, permanent=False):
+def complete_attempt_failure(settings, claim, code, *, permanent=False, metrics=None):
     with transaction(settings) as db:
         job, attempt = fenced(db, settings, claim, "permanent_failure" if permanent else "transient_failure", code)
-        close_run(db, attempt, "failed", code)
+        close_run(db, attempt, "failed", code, metrics=metrics)
         retry_or_fail(db, settings, job, attempt, code, permanent=permanent)

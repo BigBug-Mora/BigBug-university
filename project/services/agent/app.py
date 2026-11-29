@@ -7,12 +7,12 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
 from project.shared.cognito import CognitoVerifier
 from project.shared.service_auth import ServiceAuthenticator
+from .anthropic_messages import AnthropicMessages, DEFAULT_MODEL
 from .clients import Authentication, Services
 from .buyer_search import BuyerSearchRequest, buyer_search, interpret_with
 from .config import Settings
 from .db import transaction
 from .models import SubmitJob
-from .model_provider import AnthropicModel
 from .search_fixture import interpret_fixture
 from . import jobs
 
@@ -68,8 +68,8 @@ def create_app():
         os.environ["ESTATEFLOW_COGNITO_CLIENT_ID"], allow_insecure_http=os.getenv("ESTATEFLOW_TEST_ALLOW_HTTP_ISSUER") == "1"),
         ServiceAuthenticator({"frontend": os.environ["ESTATEFLOW_FRONTEND_TO_AGENT_TOKEN"]}), services)
     api_key = os.getenv("ANTHROPIC_API_KEY")
-    model_id = os.getenv("ESTATEFLOW_ANTHROPIC_MODEL", "claude-haiku-5-5")
-    interpret_search = interpret_with(AnthropicModel(api_key, model_id)) if api_key else None
+    model_id = os.getenv("ESTATEFLOW_ANTHROPIC_MODEL") or DEFAULT_MODEL
+    interpret_search = interpret_with(AnthropicMessages(api_key, model_id)) if api_key else None
     if (os.getenv("ESTATEFLOW_TEST_SEARCH_PROVIDER") == "1"
             and os.getenv("ESTATEFLOW_TEST_ALLOW_HTTP_ISSUER") == "1"
             and os.environ["ESTATEFLOW_COGNITO_ISSUER"] == "http://identity-fixture:47121"):

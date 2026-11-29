@@ -6,7 +6,7 @@ services:
       RABBITMQ_DEFAULT_PASS: disposable-amqp
   agent-api: &agent-test-runtime
     profiles: [identity]
-    environment:
+    environment: &agent-test-environment
       ESTATEFLOW_EXECUTION_SCOPE: ci
       ESTATEFLOW_AGENT_DATABASE_URL: postgresql://estateflow_agent:disposable-agent@db:5432/estateflow_test
       ESTATEFLOW_AGENT_BROKER_URL: amqp://estateflow_fixture:disposable-amqp@rabbitmq:5672//
@@ -18,6 +18,13 @@ services:
     <<: *agent-test-runtime
   agent-worker:
     <<: *agent-test-runtime
+    volumes:
+      - ./tests/fixtures/inspection_worker.py:/app/inspection_worker_fixture.py:ro
+    environment:
+      <<: *agent-test-environment
+      ESTATEFLOW_INSPECTION_STORAGE_ORIGIN: http://s3-fixture:47122
+      ESTATEFLOW_INSPECTION_LIVE_ENABLED: "0"
+      ANTHROPIC_API_KEY: ""
   property-service:
     environment:
       ESTATEFLOW_PROPERTY_DATABASE_URL: postgresql://estateflow_property:disposable-property@db:5432/estateflow_test

@@ -1,5 +1,6 @@
 """Translate a buyer request and execute it against the published search API."""
 
+import asyncio
 from time import monotonic
 from typing import Annotated, Literal
 from urllib.parse import urlencode
@@ -11,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from project.shared.search_contract import PreferenceList, SearchCriteria, SearchQuery, encode_preferences
 
 from .db import transaction
-from .model_provider import ModelUnavailable, ToolOutput
+from .executors import ExecutionFailure, RunMetrics
 
 
 class BuyerSearchRequest(BaseModel):
@@ -56,11 +57,11 @@ Do not return property claims, identifiers, buyer personal details, contact info
 
 def interpret_with(model):
     def interpret(text):
-        return model.tool_output(system=SEARCH_PROMPT, text=text, name="interpret_search", schema=SEARCH_SCHEMA)
+        return asyncio.run(model.tool(system=SEARCH_PROMPT, text=text, name="interpret_search", schema=SEARCH_SCHEMA))
     return interpret
 
 
-def record_run(settings, actor, started, output: ToolOutput | None, failure=None):
+def record_run(settings, actor, started, metrics: RunMetrics | None, failure=None):
     run = uuid4()
     with transaction(settings) as db:
         db.exec_driver_sql("""
@@ -69,8 +70,8 @@ def record_run(settings, actor, started, output: ToolOutput | None, failure=None
             VALUES (%s, %s, %s, 'buyer_agent', %s, %s, %s, %s, %s,
                     now() - (%s * interval '1 millisecond'), now(), %s)
         """, (run, run, actor.account_id, "failed" if failure else "succeeded",
-              output.model_id if output else None, output.input_tokens if output else None,
-              output.output_tokens if output else None, output.provider_ms if output else None,
+              metrics.model_id if metrics else None, metrics.input_tokens if metrics else None,
+              metrics.output_tokens if metrics else None, metrics.provider_ms if metrics else None,
               round((monotonic() - started) * 1000), failure))
 
 
@@ -78,21 +79,25 @@ def buyer_search(settings, services, interpret, actor, query):
     if interpret is None:
         raise HTTPException(503, "Natural-language search is unavailable.")
     started = monotonic()
-    output = None
+    metrics = None
     try:
         output = interpret(query)
+        metrics = output.metrics
         interpretation = SearchInterpretation.model_validate(output.data)
         criteria = {} if interpretation.clarification else interpretation.parameters()
-    except (ModelUnavailable, ValidationError, ValueError):
-        record_run(settings, actor, started, output, "invalid_interpretation" if output else "model_unavailable")
+    except ExecutionFailure as error:
+        record_run(settings, actor, started, error.metrics, "model_unavailable")
+        raise HTTPException(503, "Natural-language search could not interpret the request.") from None
+    except (ValidationError, ValueError):
+        record_run(settings, actor, started, metrics, "invalid_interpretation")
         raise HTTPException(503, "Natural-language search could not interpret the request.") from None
     if not criteria:
-        record_run(settings, actor, started, output)
+        record_run(settings, actor, started, metrics)
         return {"status": "clarification", "reason": interpretation.clarification or "ambiguous_request"}
     try:
         results = services.search_published(actor, criteria)
     except HTTPException:
-        record_run(settings, actor, started, output, "property_unavailable")
+        record_run(settings, actor, started, metrics, "property_unavailable")
         raise
-    record_run(settings, actor, started, output)
+    record_run(settings, actor, started, metrics)
     return {"status": "results", "criteria": criteria, "results": results}

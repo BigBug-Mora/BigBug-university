@@ -2,10 +2,11 @@
 
 import re
 
-from .model_provider import ToolOutput
+from .anthropic_messages import ToolReply
+from .executors import RunMetrics
 
 
-def interpret_fixture(query: str) -> ToolOutput:
+def interpret_fixture(query: str) -> ToolReply:
     match = re.fullmatch(
         r"Find properties in (Search [a-f0-9]{8} 100%_!) under LKR 5,100,000 with vehicle access required; preferably land\.",
         query,
@@ -18,4 +19,4 @@ def interpret_fixture(query: str) -> ToolOutput:
         }
     else:
         data = {"clarification": "unsupported_criteria"}
-    return ToolOutput(data, "fixture", 0, 1, 1)
+    return ToolReply(data, RunMetrics("fixture", 1, 1, 0))

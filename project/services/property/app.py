@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 
 from project.services.property.actor import NO_STORE, Actor, ActorAuthentication
 from project.services.property.engagement import EngagementResolver
+from project.services.property.inspection import inspection_routes
 from project.services.property.routes import listing_routes, published_routes
 from project.services.property.database import owned_listing, transaction
 from project.shared.cognito import CognitoVerifier
@@ -25,7 +26,8 @@ def build_app(authentication: ActorAuthentication | None = None) -> FastAPI:
     @app.middleware("http")
     async def draft_cache_policy(request: Request, call_next):
         response = await call_next(request)
-        if request.url.path.split("/", 2)[1:2] in (["listings"], ["published-listings"]):
+        if (request.url.path.split("/", 2)[1:2] in (["listings"], ["published-listings"])
+                or request.url.path.endswith("/inspection-context")):
             response.headers.update(NO_STORE)
         return response
 
@@ -73,6 +75,7 @@ def build_app(authentication: ActorAuthentication | None = None) -> FastAPI:
 
     app.include_router(listing_routes(require_frontend_actor))
     app.include_router(published_routes(require_frontend_actor, require_search_actor))
+    app.include_router(inspection_routes(authentication))
     return app
 
 
@@ -90,6 +93,10 @@ def create_app() -> FastAPI:
     callers = {"frontend": frontend_token}
     if os.getenv("ESTATEFLOW_AGENT_TO_PROPERTY_TOKEN"):
         callers["agent"] = os.environ["ESTATEFLOW_AGENT_TO_PROPERTY_TOKEN"]
+    if worker_token := os.getenv("ESTATEFLOW_WORKER_TO_PROPERTY_TOKEN"):
+        if worker_token == engagement_token:
+            raise ValueError("Configure a distinct credential for inspection reads.")
+        callers["inspection-worker"] = worker_token
     return build_app(ActorAuthentication(
         CognitoVerifier(
             os.environ["ESTATEFLOW_COGNITO_ISSUER"],

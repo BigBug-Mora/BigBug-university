@@ -3,6 +3,7 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, field_validator, model_validator
+from project.shared.inspection_context import MAX_REVISION_PHOTOS
 from project.shared.search_contract import AreaUnit, SearchQuery as SearchQuery
 
 
@@ -26,7 +27,7 @@ class RoadWidth(Evidence):
 
 
 class Draft(Input):
-    photo_ids: list[UUID] | None = Field(default=None, max_length=20)
+    photo_ids: list[UUID] | None = Field(default=None, max_length=MAX_REVISION_PHOTOS)
     property_type: Literal["house", "apartment", "land"]
     district: str | None = None
     town: str | None = None

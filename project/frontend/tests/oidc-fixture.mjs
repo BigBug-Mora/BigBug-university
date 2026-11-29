@@ -9,6 +9,7 @@ const kid = "estateflow-local";
 const requests = new Map();
 const codes = new Map();
 const tokens = new Map();
+const stackSubjects = new Map([["seller", "fixture-seller"], ["second-seller", "fixture-second-seller"]]);
 let mode = "active";
 
 function issueToken(claims) {
@@ -56,7 +57,7 @@ function finish(query, response) {
   callback.searchParams.set("state", mode === "invalid-state" ? "invalid-state" : auth.state);
   if (query.has("approve")) {
     const code = randomUUID();
-    const subject = identityStack && query.get("identity") === "seller" ? "fixture-seller" : "fixture-buyer";
+    const subject = (identityStack && stackSubjects.get(query.get("identity"))) || "fixture-buyer";
     codes.set(code, { ...auth, subject });
     callback.searchParams.set("code", code);
   } else {
