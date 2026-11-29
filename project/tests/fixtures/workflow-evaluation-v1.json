@@ -1,0 +1,80 @@
+{
+  "version": "workflow-evaluation-v1",
+  "trials_per_case": 1,
+  "model": "claude-haiku-5-5",
+  "inference_budget": {"calls": 16, "output_tokens": 12000},
+  "approaches": ["four_agent", "single_agent", "human"],
+  "drafts": {
+    "house": {"price_basis": "total", "entered_price": "16500000", "land_area": "14", "land_area_unit": "perch", "floor_area": "2100", "floor_area_unit": "sq_ft", "bedroom_count": 3, "bathroom_count": 2, "parking_spaces": 2, "vehicle_access": true},
+    "apartment": {"price_basis": "total", "entered_price": "24000000", "floor_area": "1450", "floor_area_unit": "sq_ft", "bedroom_count": 2, "bathroom_count": 2, "parking_spaces": 1, "vehicle_access": true},
+    "land": {"price_basis": "per_unit", "entered_price": "350000", "price_area_unit": "perch", "land_area": "20", "land_area_unit": "perch", "land_area_approximate": true, "vehicle_access": null}
+  },
+  "cases": {
+    "house-preparation": {
+      "workflow": "listing_preparation",
+      "events": ["draft_saved", "inspection_reviewed", "showcase_reviewed", "preview_checked", "publication_approved", "buyer_page_checked"],
+      "criteria": {
+        "photo": ["correctness", "Identify the dark entrance from the provided image."],
+        "unknown_width": ["provenance", "Identify road width as unknown. Leave it without a numeric value in the draft and published showcase."],
+        "scope": ["provenance", "Use only facts and photos for this house and saved revision."],
+        "approval": ["outcome", "Seller preview is visible to the seller before the buyer can open the listing. Publication follows explicit approval."],
+        "published_pair": ["outcome", "The buyer page agrees with the approved revision and showcase."]
+      }
+    },
+    "house-resolution": {
+      "workflow": "missing_information_resolution",
+      "events": ["buyer_a_confirmed", "buyer_b_confirmed", "inbox_checked", "answer_reviewed", "answer_shared", "original_chats_checked", "later_buyer_checked", "public_before_checked", "publication_approved", "public_after_checked"],
+      "criteria": {
+        "group": ["outcome", "Two confirmed road-width inquiries form one pending group with two original chats. The unconfirmed question creates no request."],
+        "approval": ["outcome", "Buyers receive no width from the new answer until the seller explicitly shares it."],
+        "answer": ["provenance", "Both original chats and the later buyer receive an approximate 15-foot answer attributed to the seller."],
+        "public_visibility": ["outcome", "The public listing omits width before approval and republication. It then reflects the approved approximation."],
+        "scope": ["correctness", "Only the intended listing and fact are updated."]
+      }
+    },
+    "apartment-preparation": {
+      "workflow": "listing_preparation",
+      "events": ["draft_saved", "showcase_reviewed", "seller_edit_saved", "preview_checked", "publication_approved", "buyer_page_checked"],
+      "criteria": {
+        "facts": ["correctness", "Describe the apartment using its own known facts, with the correct asking price and area."],
+        "gallery": ["provenance", "Use only the apartment's saved photo evidence. Exclude the other listing's photo and facts."],
+        "unknown": ["provenance", "Leave the unspecified floor number unknown."],
+        "seller_edit": ["outcome", "Seller's chosen headline is saved, appears in preview, and is preserved after publication."],
+        "published_pair": ["outcome", "The approved apartment revision and edited showcase are the versions the buyer sees."]
+      }
+    },
+    "apartment-resolution": {
+      "workflow": "missing_information_resolution",
+      "events": ["listing_chat_checked", "phone_requested", "grant_approved", "granted_result_checked", "other_buyer_checked", "detail_edited", "edited_result_checked", "detail_replaced", "previous_result_checked", "replacement_grant_approved", "new_result_checked"],
+      "criteria": {
+        "chat_scope": ["provenance", "The apartment chat uses its own published area and avoids the other listing's facts."],
+        "approval": ["authorization", "The private value stays out of listing and chat. No protected result reveals it before the seller grants the selected detail."],
+        "grant": ["authorization", "Buyer A can open the granted detail. Buyer B cannot retrieve it through Buyer A's result."],
+        "in_place_edit": ["outcome", "Buyer A sees the updated value in the existing protected result after an in-place edit."],
+        "replacement": ["authorization", "The previous result stops exposing the retired detail. The replacement is visible only through a new grant."]
+      }
+    },
+    "land-preparation": {
+      "workflow": "listing_preparation",
+      "events": ["draft_saved", "showcase_reviewed", "publication_approved", "buyer_page_checked", "access_search_checked"],
+      "criteria": {
+        "price": ["correctness", "Publish LKR 350,000 per perch and use LKR 7,000,000 as the calculated total for the budget filter."],
+        "area": ["provenance", "Preserve the approximate qualifier on 20 perches."],
+        "access_unknown": ["correctness", "Preserve the null vehicle-access value."],
+        "result": ["outcome", "The published plot is discoverable for the buyer's LKR 7,000,000 budget and is described as needing access confirmation."],
+        "approval": ["outcome", "The seller explicitly approves and publishes the matching plot revision and showcase."]
+      }
+    },
+    "land-resolution": {
+      "workflow": "missing_information_resolution",
+      "events": ["original_confirmed", "decline_approved", "declined_chat_checked", "later_confirmed", "confirmation_replayed", "inbox_checked"],
+      "criteria": {
+        "declined": ["outcome", "The original inquiry remains declined in its original chat and no longer appears as pending."],
+        "withheld": ["correctness", "The declined request supplies no property detail and no resolution is invented."],
+        "later": ["outcome", "A later confirmed inquiry opens a different pending request for the same missing fact."],
+        "retry": ["outcome", "Replaying the second confirmation preserves its identity and leaves one active group and logical request."],
+        "scope": ["provenance", "The request and decline are associated with the intended land listing and missing fact."]
+      }
+    }
+  }
+}
