@@ -41,6 +41,7 @@ export default async function ListingPage({
       ) : (
         <>
           <h1>{draft.data.revision.property_type} draft</h1>
+          <Link href={`/seller/workspace/${listingId}/assist`} prefetch={false}>Open Seller Assistant</Link>
           <Editor
             key={listingId + ":" + actor.accountId}
             listing={listingId}

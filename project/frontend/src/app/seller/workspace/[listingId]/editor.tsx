@@ -231,7 +231,7 @@ export function Editor({
         </button>
         <Feedback message={submit.message} />
       </form>
-      <button type="button" className="button" disabled={submit.busy || generationBlocked}
+      <button id="showcase-generation" type="button" className="button" disabled={submit.busy || generationBlocked}
         onClick={() => void submit.run(() => generation.submit(parent))}>
         {generation.job || showcase ? "Regenerate showcase" : "Generate from saved draft"}
       </button>

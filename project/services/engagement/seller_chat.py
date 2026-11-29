@@ -43,6 +43,7 @@ class SellerChatStore:
             rows = db.execute("""
                 SELECT m.turn_id, m.sequence_no, m.message_kind AS kind,
                        m.body, t.status AS turn_status,
+                       CASE WHEN m.message_kind='user_text' THEN t.client_action_id END AS client_action_id,
                        CASE WHEN m.message_kind='agent_reply' THEN t.seller_follow_up END AS follow_up,
                        to_jsonb(p) - 'conversation_id' AS proposal
                 FROM engagement.messages m JOIN engagement.turns t

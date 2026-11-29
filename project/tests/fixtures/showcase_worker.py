@@ -51,6 +51,13 @@ def interrupt_after_commit(claim, output, checkpoint):
     return saved
 
 
+def inspect_fixture(settings, claim, checkpoint):
+    if claim.job["input_snapshot"]:
+        return REGISTRY["deterministic", "inspect_listing"](settings, claim, checkpoint)
+    sleep(4)  # Give browser acceptance time to refresh during an actual running claim.
+    return REGISTRY["inspection", "inspect_listing"](settings, claim, checkpoint)
+
+
 if __name__ == "__main__":
     settings = Settings.from_env()
     if (settings.execution_scope, settings.executor) not in {
@@ -63,7 +70,7 @@ if __name__ == "__main__":
     inspection_workflow.configured_provider = lambda: inspection
     showcase_delivery.deliver = interrupt_after_commit
     if settings.executor == "deterministic":
-        register("identity-fixture", "inspect_listing", REGISTRY["deterministic", "inspect_listing"])
+        register("identity-fixture", "inspect_listing", inspect_fixture)
         register("identity-fixture", "generate_showcase", REGISTRY["showcase", "generate_showcase"])
         settings = settings.model_copy(update={"executor": "identity-fixture"})
     create_celery(settings).worker_main(["worker", "--concurrency=1", "--loglevel=WARNING",

@@ -38,6 +38,7 @@ class Message(ChatModel):
     kind: Literal["user_text", "agent_reply"]
     turn_status: TurnState
     body: Text = Field(repr=False)
+    client_action_id: UUID | None = None
     proposal: Proposal | None = None
     follow_up: FollowUp | None = None
 

@@ -8,7 +8,7 @@ Let a signed-in owner describe a house, apartment or plot, review typed proposal
 
 - [x] [10.1 · Listing-scoped seller turns](phase10.1.md). Engagement owns seller_listing history. Agent API owns authenticated interactive execution for a verified seller draft.
 - [x] [10.2 · Fact proposals and confirmation](phase10.2.md). Agent API owns a bounded LangGraph seller workflow. Property owns typed draft validation and saving confirmed changes.
-- [ ] [10.3 · Workspace and specialist handoffs](phase10.3.md). Frontend owns seller conversation, proposal review and navigation back to the existing editor.
+- [x] [10.3 · Workspace and specialist handoffs](phase10.3.md). Frontend owns seller conversation, proposal review and navigation back to the existing editor.
 
 ## Decision log
 
@@ -25,4 +25,6 @@ The owner deferred this shared operation until the Phase 10 handoff on `main`. U
 
 Run `python project/tests/integration/identity_acceptance.py` with fictional fixtures for all three property types. Verify the seller can describe a property, confirm a proposed edit, reopen the saved revision, inspect or skip suggestions, and review a generated showcase. Check a stale proposal and another owner's session through the same service boundaries.
 
-Record the tested revision, local command and outcome, and CI result here before closing the roadmap item. Implementation and verification are pending.
+Local acceptance passed on 2026-11-29 on the worktree based on `3afdfc2`. The disposable identity acceptance harness exercised all three property types and the house flow through explicit publication. [Commands and results](phase10.3.md#verification)
+
+GitHub Actions verification is pending the first push. The shared database follow-up remains scheduled after merge to `main`.

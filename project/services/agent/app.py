@@ -59,6 +59,11 @@ def build_app(settings, authentication, services, *, seller_reply=configured_rep
         with transaction(settings) as db:
             return jobs.latest_showcase(db, listing_id, actor.account_id, settings.execution_scope)
 
+    @app.get("/listings/{listing_id}/inspection-job")
+    def latest_inspection(listing_id: UUID, actor=Depends(require)):
+        with transaction(settings) as db:
+            return jobs.latest_inspection(db, listing_id, actor.account_id, settings.execution_scope)
+
     return app
 
 

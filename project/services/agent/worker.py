@@ -79,7 +79,7 @@ def create_celery(settings):
         broker_transport_options={"confirm_publish": True}, worker_enable_remote_control=False,
         worker_send_task_events=False, task_send_sent_event=False)
 
-    @app.task(name=TASK)
+    @app.task(name=TASK, shared=False)
     def execute_task(message):
         try:
             return run_job(settings, message)

@@ -230,6 +230,11 @@ class JobsStackTest(unittest.TestCase):
                             and "dark" in f["observation"] for f in result["findings"]))
         self.assertTrue(any(f["category"] == "missing_fact" and f["field_key"] == "access_road_width"
                             for f in result["findings"]))
+        latest_path = f"/listings/{older['listing_id']}/inspection-job"
+        latest = self.checked(self.client.get(INSPECTION_API + latest_path, headers=self.headers))
+        self.assertEqual(latest["id"], original_job["id"])
+        self.assertEqual(latest["report"], result)
+        self.assertIsNone(self.checked(self.client.get(API + latest_path, headers=self.headers)))
 
         replay = self.checked(self.client.post(INSPECTION_API + "/jobs", headers=self.headers, json=command), 202)
         self.assertEqual(replay["id"], original_job["id"])
@@ -258,6 +263,8 @@ class JobsStackTest(unittest.TestCase):
             json={"create_action_id": str(uuid4()), "draft": {"property_type": "house"}}))
         self.assertEqual(self.client.get(INSPECTION_API + "/jobs/" + original_job["id"],
                          headers=self.headers | {"Authorization": other}).status_code, 404)
+        self.assertIsNone(self.checked(self.client.get(INSPECTION_API + latest_path,
+                                                       headers=self.headers | {"Authorization": other})))
         current = self.checked(self.client.get(path + "/showcase", headers=self.property_headers))
         self.assertEqual(current["revision"]["id"], newer["revision"]["id"])
         self.assertEqual([photo["photo_id"] for photo in current["photos"]], [missing, new_photo])

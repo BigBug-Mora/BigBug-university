@@ -23,14 +23,18 @@ export function useSubmission() {
   return { busy, message, setMessage, run };
 }
 
-export async function actionId(scope: string, submission: unknown) {
+export async function submissionFingerprint(submission: unknown) {
   const bytes = await crypto.subtle.digest(
     "SHA-256",
     new TextEncoder().encode(JSON.stringify(submission)),
   );
-  const fingerprint = Array.from(new Uint8Array(bytes), (n) =>
+  return Array.from(new Uint8Array(bytes), (n) =>
     n.toString(16).padStart(2, "0"),
   ).join("");
+}
+
+export async function actionId(scope: string, submission: unknown) {
+  const fingerprint = await submissionFingerprint(submission);
   const key = "estateflow-draft:" + scope + ":" + fingerprint;
   const id = sessionStorage.getItem(key) ?? crypto.randomUUID();
   sessionStorage.setItem(key, id);

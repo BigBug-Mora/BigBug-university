@@ -14,8 +14,7 @@ function chunk(type: string, data: Buffer) {
 }
 
 /** Deterministic, valid RGB raster with visible stripes and no external assets. */
-export function photoSample(name: string, color: [number, number, number]) {
-  const width = 640, height = 480;
+export function photoSample(name: string, color: [number, number, number], width = 640, height = 480) {
   const pixels = Buffer.alloc((width * 3 + 1) * height);
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {

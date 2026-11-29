@@ -3,7 +3,7 @@ from uuid import uuid4
 from fastapi import HTTPException
 from psycopg.types.json import Jsonb
 from .db import one, rows
-from .showcase_inspection import select_inspection
+from .showcase_inspection import compatible, select_inspection
 
 
 def latest_showcase(db, listing, actor, scope):
@@ -13,6 +13,19 @@ def latest_showcase(db, listing, actor, scope):
           AND j.job_kind='generate_showcase'
         ORDER BY j.created_at DESC,j.id DESC LIMIT 1""", (listing, actor, scope))
     return dict(row) | {"error_message": failure_message(row["failure_code"])} if row else None
+
+
+def latest_inspection(db, listing, actor, scope):
+    row = one(db, """SELECT j.id,j.input_revision_id,j.status,j.failure_code,r.validated_output
+        FROM agent.jobs j LEFT JOIN agent.job_results r ON j.id=r.job_id AND j.status='succeeded'
+        WHERE j.listing_id=%s AND j.requested_by_account_id=%s AND j.execution_scope=%s
+          AND j.job_kind='inspect_listing'
+        ORDER BY j.created_at DESC,j.id DESC LIMIT 1""", (listing, actor, scope))
+    if row is None:
+        return None
+    return {"id": row["id"], "input_revision_id": row["input_revision_id"], "status": row["status"],
+            "error_message": failure_message(row["failure_code"]),
+            "report": compatible(row, row["input_revision_id"])}
 
 
 def failure_message(error):

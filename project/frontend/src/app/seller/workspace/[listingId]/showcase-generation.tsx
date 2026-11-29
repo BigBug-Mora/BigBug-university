@@ -1,94 +1,20 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import type { ShowcaseJob } from "@/server/agent";
 import { generateShowcase, latestShowcaseJob } from "../actions";
 import { Feedback } from "../submission";
+import { useSpecialistJob } from "./specialist-job";
 
-type Intent = { revision: string; action: string };
-
-function isActive(job: ShowcaseJob | null) {
-  return job?.status === "queued" || job?.status === "running" || job?.status === "retry_wait";
-}
+const showcaseOptions = {
+  storage: "showcase",
+  latest: latestShowcaseJob,
+  start: generateShowcase,
+  statusError: "Generation status could not be checked.",
+  uncertain: "Draft saved. Generation could not be confirmed. Retry the request.",
+  requestFailed: (message: string) => `Draft saved. ${message}`,
+};
 
 export function useShowcaseGeneration(listing: string, account: string) {
-  const key = `estateflow-showcase:${account}:${listing}`;
-  const [job, setJob] = useState<ShowcaseJob | null>(null);
-  const [intent, setIntent] = useState<Intent | null>(null);
-  const [message, setMessage] = useState("");
-  const [statusError, setStatusError] = useState("");
-  const [check, setCheck] = useState(0);
-  const [statusKnown, setStatusKnown] = useState(false);
-
-  useEffect(() => {
-    let alive = true;
-    let timer: ReturnType<typeof setTimeout>;
-    async function poll(continueIfUnavailable: boolean, restoreIntent = false) {
-      try {
-        const result = await latestShowcaseJob(listing);
-        if (!alive) return;
-        if (result.ok) {
-          setJob(result.data);
-          setStatusError("");
-          if (isActive(result.data)) timer = setTimeout(() => void poll(true), 1500);
-        } else {
-          setStatusError(result.message);
-          if (continueIfUnavailable && result.status >= 500)
-            timer = setTimeout(() => void poll(true), 3000);
-        }
-      } catch {
-        if (!alive) return;
-        setStatusError("Generation status could not be checked.");
-        if (continueIfUnavailable) timer = setTimeout(() => void poll(true), 3000);
-      } finally {
-        if (alive) {
-          if (restoreIntent) {
-            const stored = sessionStorage.getItem(key);
-            if (stored) {
-              try {
-                setIntent(JSON.parse(stored) as Intent);
-              } catch {
-                sessionStorage.removeItem(key);
-              }
-            }
-          }
-          setStatusKnown(true);
-        }
-      }
-    }
-    void poll(check > 0, check === 0);
-    return () => {
-      alive = false;
-      clearTimeout(timer);
-    };
-  }, [listing, key, check]);
-
-  async function submit(revision: string) {
-    const request = intent ?? { revision, action: crypto.randomUUID() };
-    setIntent(request);
-    sessionStorage.setItem(key, JSON.stringify(request));
-    setMessage("");
-    try {
-      const result = await generateShowcase(listing, request.revision, request.action);
-      if (!result.ok) {
-        setMessage(`Draft saved. ${result.message}`);
-        if (result.status >= 402 && result.status < 500 && result.status !== 429) {
-          sessionStorage.removeItem(key);
-          setIntent(null);
-        }
-        return;
-      }
-      sessionStorage.removeItem(key);
-      setIntent(null);
-      setJob(result.data);
-      setCheck((previous) => previous + 1);
-    } catch {
-      setMessage("Draft saved. Generation could not be confirmed. Retry the request.");
-    }
-  }
-
-  return { job, intent, message, statusError, active: isActive(job), statusKnown,
-    submit, refresh: () => setCheck((previous) => previous + 1) };
+  return useSpecialistJob(listing, account, showcaseOptions);
 }
 
 export function GenerationStatus({ generation, listing, revision, showcase, retry, busy }: {
