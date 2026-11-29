@@ -770,6 +770,7 @@ CREATE TABLE engagement.disclosure_decisions (
 
     UNIQUE (seller_account_id, action_id),
     UNIQUE (id, outcome, request_kind),
+    UNIQUE (request_id, id),
     FOREIGN KEY (request_id, request_kind)
         REFERENCES engagement.disclosure_requests(id, request_kind),
     CHECK (outcome IN ('granted', 'declined'))
@@ -802,6 +803,27 @@ CREATE TABLE engagement.disclosure_grants (
 -- each granted detail ID. Property checks the listing, kind, and active state.
 -- On edit: keep the detail ID. On removal: clear its value and retire the ID
 -- permanently. A later detail in the same slot must receive a new ID.
+
+ALTER TABLE engagement.messages
+    ADD COLUMN disclosure_request_id uuid REFERENCES engagement.disclosure_requests(id),
+    ADD COLUMN disclosure_decision_id uuid,
+    ADD FOREIGN KEY (disclosure_request_id, disclosure_decision_id)
+        REFERENCES engagement.disclosure_decisions(request_id, id),
+    ADD CHECK (
+        (message_kind = 'disclosure_status' AND disclosure_request_id IS NOT NULL)
+        OR
+        (message_kind <> 'disclosure_status'
+            AND disclosure_request_id IS NULL
+            AND disclosure_decision_id IS NULL)
+    );
+
+CREATE UNIQUE INDEX uq_messages_disclosure_pending
+    ON engagement.messages (conversation_id, disclosure_request_id)
+    WHERE message_kind = 'disclosure_status' AND disclosure_decision_id IS NULL;
+
+CREATE UNIQUE INDEX uq_messages_disclosure_decision
+    ON engagement.messages (conversation_id, disclosure_decision_id)
+    WHERE message_kind = 'disclosure_status' AND disclosure_decision_id IS NOT NULL;
 
 -- ============================================================
 -- 10. AGENT RUNS AND BACKGROUND JOBS

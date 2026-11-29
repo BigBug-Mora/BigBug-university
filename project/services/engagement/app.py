@@ -11,6 +11,8 @@ from pydantic import BaseModel
 
 from project.services.engagement.accounts import AccountStore, AccountStoreUnavailable, DisabledAccount
 from project.services.engagement.conversations import ConversationStore, conversation_routes
+from project.services.engagement.disclosures import DisclosureStore, disclosure_routes
+from project.services.engagement.property_client import PropertyClient
 from project.shared.cognito import CognitoVerifier, InvalidAccessToken, VerificationUnavailable
 from project.shared.service_auth import SERVICE_TOKEN_HEADER, ServiceAuthenticator
 
@@ -28,13 +30,18 @@ def build_app(
     caller_auth: ServiceAuthenticator,
     resolver_callers: Collection[str],
     conversations: ConversationStore | None = None,
+    disclosures: DisclosureStore | None = None,
 ) -> FastAPI:
     app = FastAPI(title="EstateFlow Engagement")
 
     @app.exception_handler(RequestValidationError)
-    async def invalid_request(_request: Request, _error: RequestValidationError):
-        return JSONResponse({"detail": "Check the submitted conversation parameters."},
-                            status_code=422, headers=NO_STORE)
+    async def invalid_request(request: Request, _error: RequestValidationError):
+        detail = (
+            "Check the submitted disclosure parameters."
+            if "disclosures" in request.url.path
+            else "Check the submitted conversation parameters."
+        )
+        return JSONResponse({"detail": detail}, status_code=422, headers=NO_STORE)
 
     def require_actor(request: Request, allowed_callers: Collection[str]) -> UUID:
         credentials = request.headers.getlist(SERVICE_TOKEN_HEADER)
@@ -63,6 +70,8 @@ def build_app(
 
     if conversations is not None:
         app.include_router(conversation_routes(require_actor, conversations))
+    if disclosures is not None:
+        app.include_router(disclosure_routes(require_actor, disclosures))
 
     return app
 
@@ -75,6 +84,11 @@ def create_app() -> FastAPI:
     }
     if os.getenv("ESTATEFLOW_AGENT_TO_ENGAGEMENT_TOKEN"):
         callers["agent"] = os.environ["ESTATEFLOW_AGENT_TO_ENGAGEMENT_TOKEN"]
+    disclosures = None
+    property_origin = os.getenv("ESTATEFLOW_PROPERTY_BASE_URL")
+    property_token = os.getenv("ESTATEFLOW_ENGAGEMENT_TO_PROPERTY_TOKEN")
+    if property_origin and property_token:
+        disclosures = DisclosureStore(db_url, PropertyClient(property_origin, property_token))
     return build_app(
         AccountStore(db_url),
         CognitoVerifier(
@@ -85,4 +99,5 @@ def create_app() -> FastAPI:
         ServiceAuthenticator(callers),
         frozenset(callers),
         ConversationStore(db_url),
+        disclosures,
     )

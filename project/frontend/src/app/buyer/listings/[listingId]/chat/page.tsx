@@ -6,6 +6,7 @@ import { PropertyChat } from "@/components/chat/property-chat";
 import { SignOutButton } from "@/components/chat/sign-out-button";
 import { listingChatHref, listingSearchHref, searchHref, validatedSearchQuery } from "@/lib/search-navigation";
 import { openBuyerChat, readBuyerChatHistory } from "@/server/buyer-chat";
+import { listBuyerListingDisclosures } from "@/server/disclosures";
 import { publishedPropertyRequest } from "@/server/property";
 import { protectedAccount } from "@/server/session";
 
@@ -58,7 +59,10 @@ export default async function PropertyChatPage({
     );
   }
 
-  const history = await readBuyerChatHistory(opened.data.conversation_id, listingId);
+  const [history, disclosures] = await Promise.all([
+    readBuyerChatHistory(opened.data.conversation_id, listingId),
+    listBuyerListingDisclosures(listingId),
+  ]);
   if (!history.ok) {
     if (history.status === 401) redirect(`/sign-in?returnTo=${encodeURIComponent(destination)}&status=expired`);
     if (history.status === 404) notFound();
@@ -96,8 +100,10 @@ export default async function PropertyChatPage({
         accountId={actor.accountId}
         listingId={listingId}
         conversationId={opened.data.conversation_id}
+        searchQuery={query}
         initialMessages={history.data.messages}
         latestTurn={history.data.latest_turn}
+        initialDisclosures={disclosures.ok ? disclosures.data : []}
       />
     </div>
   );

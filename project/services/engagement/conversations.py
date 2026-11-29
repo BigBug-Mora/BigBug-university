@@ -64,6 +64,14 @@ class TurnOut(BaseModel):
     finished_at: datetime | None = None
 
 
+class DisclosureNoticeOut(BaseModel):
+    request_id: UUID
+    request_kind: Literal["phone", "exact_location"]
+    notice_status: Literal["pending", "granted", "declined"]
+    current_status: Literal["pending", "granted", "declined"]
+    decision_id: UUID | None = None
+
+
 class MessageOut(BaseModel):
     id: UUID
     conversation_id: UUID
@@ -73,6 +81,7 @@ class MessageOut(BaseModel):
     message_kind: str
     body: str | None = None
     reply_actions: dict | None = None
+    disclosure_notice: DisclosureNoticeOut | None = None
     created_at: datetime
 
 
@@ -152,6 +161,29 @@ class ConversationStore:
     def _message_fields(self) -> str:
         return "id, conversation_id, turn_id, sequence_no, message_kind, body, reply_actions, created_at"
 
+    def _to_message_out(self, row: dict) -> MessageOut:
+        notice = None
+        if row["message_kind"] == "disclosure_status" and row.get("disclosure_request_id"):
+            notice = DisclosureNoticeOut(
+                request_id=row["disclosure_request_id"],
+                request_kind=row["disclosure_request_kind"],
+                notice_status=row.get("disclosure_decision_outcome") or "pending",
+                current_status=row["disclosure_current_status"],
+                decision_id=row.get("disclosure_decision_id"),
+            )
+        return MessageOut(
+            id=row["id"],
+            conversation_id=row["conversation_id"],
+            turn_id=row.get("turn_id"),
+            client_action_id=row.get("client_action_id"),
+            sequence_no=row["sequence_no"],
+            message_kind=row["message_kind"],
+            body=row.get("body"),
+            reply_actions=row.get("reply_actions"),
+            disclosure_notice=notice,
+            created_at=row["created_at"],
+        )
+
     def _turn_fields(self) -> str:
         return "id, conversation_id, client_action_id, status, attempt_no, failure_code, created_at, finished_at"
 
@@ -169,9 +201,15 @@ class ConversationStore:
                     raise HTTPException(404, "Conversation unavailable", headers=NO_STORE)
                 messages = db.execute(
                     """SELECT m.id, m.conversation_id, m.turn_id, t.client_action_id,
-                              m.sequence_no, m.message_kind, m.body, m.reply_actions, m.created_at
+                              m.sequence_no, m.message_kind, m.body, m.reply_actions, m.created_at,
+                              m.disclosure_request_id, m.disclosure_decision_id,
+                              dr.request_kind AS disclosure_request_kind,
+                              dr.status AS disclosure_current_status,
+                              dd.outcome AS disclosure_decision_outcome
                        FROM engagement.messages m
                        LEFT JOIN engagement.turns t ON t.id=m.turn_id
+                       LEFT JOIN engagement.disclosure_requests dr ON dr.id=m.disclosure_request_id
+                       LEFT JOIN engagement.disclosure_decisions dd ON dd.id=m.disclosure_decision_id
                        WHERE m.conversation_id=%s
                        ORDER BY m.sequence_no ASC""",
                     (conversation_id,),
@@ -186,7 +224,7 @@ class ConversationStore:
                 ).fetchone()
                 return ConversationHistoryOut(
                     conversation=ConversationOut.model_validate(conv),
-                    messages=[MessageOut.model_validate(m) for m in messages],
+                    messages=[self._to_message_out(m) for m in messages],
                     latest_turn=TurnOut.model_validate(latest_turn) if latest_turn else None,
                 )
         except psycopg.Error:

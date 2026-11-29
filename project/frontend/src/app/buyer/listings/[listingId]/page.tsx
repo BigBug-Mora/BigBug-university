@@ -2,11 +2,15 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ProtectedView } from "@/app/protected-view";
 import { endSession } from "@/app/actions";
+import { BuyerDisclosurePanel } from "@/components/disclosures/buyer-disclosure-panel";
 import { ListingShowcase } from "@/components/listing-showcase";
 import type { ListingView } from "@/components/listing-types";
 import { protectedAccount } from "@/server/session";
+import { listBuyerListingDisclosures } from "@/server/disclosures";
 import { publishedPropertyRequest } from "@/server/property";
 import { listingChatHref, listingSearchHref, searchHref, validatedSearchQuery } from "@/lib/search-navigation";
+
+export const dynamic = "force-dynamic";
 
 export default async function ListingPage({ params, searchParams }: {
   params: Promise<{ listingId: string }>;
@@ -23,7 +27,10 @@ export default async function ListingPage({ params, searchParams }: {
   const actor = await protectedAccount(destination);
   if (actor.status !== "active") return <h1>{actor.status === "forbidden" ? "Access denied" : "Service temporarily unavailable"}</h1>;
   if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(listingId)) notFound();
-  const result = await publishedPropertyRequest<ListingView>(listingId);
+  const [result, disclosures] = await Promise.all([
+    publishedPropertyRequest<ListingView>(listingId),
+    listBuyerListingDisclosures(listingId),
+  ]);
   if (!result.ok) {
     if (result.status === 401) redirect(`/sign-in?returnTo=${encodeURIComponent(destination)}&status=expired`);
     if (result.status === 404) notFound();
@@ -36,6 +43,15 @@ export default async function ListingPage({ params, searchParams }: {
       <form action={endSession}><button className="button">Sign out</button></form>
     </nav>
     <ListingShowcase listing={result.data} />
-    <p>Phone numbers and exact location are private.</p>
+    {disclosures.ok ? (
+      <BuyerDisclosurePanel
+        accountId={actor.accountId}
+        listingId={listingId}
+        searchQuery={query}
+        initialRequests={disclosures.data}
+      />
+    ) : (
+      <p role="alert">{disclosures.message}</p>
+    )}
   </div>;
 }

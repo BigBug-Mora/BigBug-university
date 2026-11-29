@@ -22,6 +22,14 @@ export type ChatReplyActions =
   | { action_kind: "request_exact_location"; request_kind: "exact_location"; label: string }
   | { action_kind: "clarify" };
 
+export type DisclosureNotice = {
+  request_id: string;
+  request_kind: "phone" | "exact_location";
+  notice_status: "pending" | "granted" | "declined";
+  current_status: "pending" | "granted" | "declined";
+  decision_id: string | null;
+};
+
 export type ChatMessage = {
   id: string;
   conversation_id: string;
@@ -31,6 +39,7 @@ export type ChatMessage = {
   message_kind: string;
   body: string | null;
   reply_actions: ChatReplyActions | null;
+  disclosure_notice?: DisclosureNotice | null;
   created_at: string;
 };
 

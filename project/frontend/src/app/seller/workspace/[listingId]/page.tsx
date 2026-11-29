@@ -1,10 +1,14 @@
 import Link from "next/link";
 import { protectedAccount } from "@/server/session";
+import { getSellerListingDisclosures } from "@/server/disclosures";
 import { propertyRequest, listingPhotos } from "@/server/property";
 import { Editor, type Revision, type Width } from "./editor";
 import { Details, type Detail } from "./details";
+import { SellerDisclosures } from "./disclosures";
 import type { PreviewState } from "@/components/listing-types";
 import { ShowcaseEditor } from "./showcase-editor";
+
+export const dynamic = "force-dynamic";
 
 export default async function ListingPage({
   params,
@@ -23,7 +27,7 @@ export default async function ListingPage({
           : "Service temporarily unavailable"}
       </h1>
     );
-  const [draft, details, preview, photos] = await Promise.all([
+  const [draft, details, preview, photos, disclosures] = await Promise.all([
     propertyRequest<{
       revision: Revision;
       facts: (Width & { fact_key: string })[];
@@ -32,6 +36,7 @@ export default async function ListingPage({
     propertyRequest<Detail[]>("/" + listingId + "/private-details"),
     propertyRequest<PreviewState>("/" + listingId + "/showcase"),
     listingPhotos(listingId),
+    getSellerListingDisclosures(listingId),
   ]);
   return (
     <div className="workspace">
@@ -55,6 +60,15 @@ export default async function ListingPage({
           ) : (
             <p role="alert">{details.message}</p>
           )}
+          {details.ok && disclosures.ok ? (
+            <SellerDisclosures
+              listingId={listingId}
+              requests={disclosures.data.requests}
+              details={details.data}
+            />
+          ) : !disclosures.ok ? (
+            <p role="alert">{disclosures.message}</p>
+          ) : null}
           {preview.ok ? <ShowcaseEditor state={preview.data} /> : <p role="alert">{preview.message}</p>}
         </>
       )}
