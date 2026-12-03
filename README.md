@@ -13,6 +13,16 @@ EstateFlow is a four-agent property marketplace MVP. Sellers prepare and publish
 | [Sample inputs and outputs](docs/samples/README.md) | Reproducible fictional inputs and recorded application excerpts |
 | [Implementation roadmap](Documentation/implementation/roadmap.md) | Milestones, phase plans, and acceptance evidence |
 
+## Run with AWS services
+
+Start Docker Desktop, sign in with AWS (`aws login --profile estateflow-dev --region ap-south-1`), and run from the repository root in PowerShell to start the local Docker containers together with the AWS RDS tunnel, Cognito, and S3:
+
+```powershell
+.\infra\aws\start-dev.ps1
+```
+
+The website runs at [localhost:3000](http://localhost:3000). Keep the terminal open while using the app; press Ctrl+C to stop the stack and close the tunnel.
+
 ## Run the full MVP locally
 
 Install Python 3.14, Node.js 24, and Docker with the Compose plugin and a Linux container engine. Start Docker and run these commands from the repository root in PowerShell. The local walkthrough needs no AWS or Anthropic credentials.
